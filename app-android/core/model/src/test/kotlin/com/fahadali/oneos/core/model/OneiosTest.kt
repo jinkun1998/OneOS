@@ -51,7 +51,7 @@ class OneiosTest {
     @Test
     fun theGalaxyS24UltraAndTheA56AreOfferedOnlyTheS24UltraIsTested() {
         for (p in Profiles.BUILT_IN) {
-            assertEquals(p.id, p.id == Profiles.ID_S_ULTRA_8650 || p.id == Profiles.ID_A56, OneiosSystem.offeredOn(p))
+            assertEquals(p.id, p.id in OneiosSystem.PROFILE_IDS, OneiosSystem.offeredOn(p))
             assertEquals(p.id, p.id == Profiles.ID_S_ULTRA_8650, OneiosSystem.testedOn(p))
         }
         assertFalse(OneiosSystem.offeredOn(null))
@@ -59,6 +59,8 @@ class OneiosTest {
         assertEquals("SM-S928", Profiles.S_ULTRA_8650.modelPrefix)
         assertTrue(OneiosSystem.offeredOn("SM-S928B", "e3q", "SM8650"))
         assertTrue(OneiosSystem.offeredOn("SM-S928U1", "e3q", "SM8650"))
+        // Galaxy Z Fold4 (SM-F936B, q4q, SM8475)
+        assertTrue(OneiosSystem.offeredOn("SM-F936B", "q4q", "SM8475"))
         // The Galaxy A56 (OneiOS issue 73): offered, with iOS 16.5; untested on an A56.
         assertTrue(OneiosSystem.offeredOn("SM-A566B", "a56x", "s5e8855"))
         assertFalse(OneiosSystem.testedOn(Profiles.resolve("SM-A566B", "a56x", "s5e8855").profile))
