@@ -56,11 +56,18 @@ object OneiosSystem {
     const val FORMAT = 1
 
     /**
-     * The phones that get the iOS card in Systems and the iOS page's setup steps: the Galaxy S24 Ultra, and the
-     * Galaxy A56 (SM-A566, a56x, s5e8855; OneiOS issue 73), which makes and starts iOS 16.5 (20F66), not iOS 27
-     * ([OneiosImageChoice.of]). The A56 path has not run on an A56 yet (untested on hardware).
+     * The phones that get the iOS card in Systems and the iOS page's setup steps: the Galaxy S24 Ultra, the
+     * Galaxy A56, and Galaxy Z Fold series (Fold4 SM8475, Fold5 SM8550, Fold6 SM8650, Fold7/Fold8).
      */
-    val PROFILE_IDS: Set<String> = setOf(Profiles.ID_S_ULTRA_8650, Profiles.ID_A56)
+    val PROFILE_IDS: Set<String> = setOf(
+        Profiles.ID_S_ULTRA_8650,
+        Profiles.ID_A56,
+        Profiles.ID_FOLD4,
+        Profiles.ID_FOLD5,
+        Profiles.ID_FOLD6,
+        Profiles.ID_FOLD7,
+        Profiles.ID_FOLD8,
+    )
 
     /**
      * The phone it is mainly tested and working on: the Galaxy S24 Ultra (SM-S928, e3q, SM8650); every other phone,
@@ -110,7 +117,15 @@ object OneiosSystem {
      * S26 Ultra (where YMGPwcca/OneOS's Framework-takeover experiment it comes from ran). The same two rows of OneiOS's
      * host table allow `session-mode=takeover`; the switch asks xnuhost (`--host-info`) before it stops anything.
      */
-    val TAKEOVER_PROFILE_IDS: Set<String> = setOf(Profiles.ID_S_ULTRA_8650, Profiles.ID_S_ULTRA_8850)
+    val TAKEOVER_PROFILE_IDS: Set<String> = setOf(
+        Profiles.ID_S_ULTRA_8650,
+        Profiles.ID_S_ULTRA_8850,
+        Profiles.ID_FOLD4,
+        Profiles.ID_FOLD5,
+        Profiles.ID_FOLD6,
+        Profiles.ID_FOLD7,
+        Profiles.ID_FOLD8,
+    )
 
     /** The toggle's title and its warning, on the Switch sheet. */
     const val TAKEOVER_TITLE = "Android takeover (faster, experimental)"
