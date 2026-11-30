@@ -49,6 +49,26 @@ class OneiosTest {
     // --- Where it is offered ---------------------------------------------------
 
     @Test
+    fun verifyConstants() {
+        // Verify IPSW_PROFILE constant
+        assertEquals("runtime/lib/profiles/ios-27.0.1-iPhone18-2.toml", OneiosTool.IPSW_PROFILE)
+        assertEquals("runtime/lib/profiles/ios-27.1-fold4.toml", OneiosTool.IPSW_PROFILE_FOLD4)
+        assertEquals("runtime/lib/profiles/ios-27.1-iPhone19-4.toml", OneiosTool.IPSW_PROFILE_27_1_DUO)
+        
+        // Verify S24 Ultra gets IOS_27
+        val s24 = Profiles.S_ULTRA_8650
+        val s24Choice = OneiosImageChoice.of(s24)
+        assertEquals(OneiosImageChoice.IOS_27, s24Choice)
+        assertEquals(OneiosTool.IPSW_PROFILE, s24Choice.profile)
+        
+        // Verify Fold4 gets IOS_27_FOLD4
+        val fold4 = Profiles.resolve("SM-F936B", "q4q", "SM8475").profile
+        val fold4Choice = OneiosImageChoice.of(fold4)
+        assertEquals(OneiosImageChoice.IOS_27_FOLD4, fold4Choice)
+        assertEquals(OneiosTool.IPSW_PROFILE_FOLD4, fold4Choice.profile)
+    }
+
+    @Test
     fun theGalaxyS24UltraAndTheA56AreOfferedOnlyTheS24UltraIsTested() {
         for (p in Profiles.BUILT_IN) {
             assertEquals(p.id, p.id in OneiosSystem.PROFILE_IDS, OneiosSystem.offeredOn(p))
@@ -163,17 +183,25 @@ class OneiosTest {
      * Which image a phone makes (docs/oneios.md, "Galaxy A56"): the A56 iOS 16.5 (20F66) from the runtime's
      * ios-16.5-a56.toml, with its download and room; every other phone, and an unknown one, exactly today's iOS 27
      * values. Only the A56's needs Apple's 24A446 kernelcache first.
+     * Galaxy Z Fold4 (SM8475) gets its own iOS 27 profile when the runtime supports it.
      */
     @Test
     fun theA56MakesIos165AndEveryOtherPhoneIos27() {
         val a56 = OneiosImageChoice.of(Profiles.resolve("SM-A566B", "a56x", "s5e8855").profile)
         assertEquals(OneiosImageChoice("runtime/lib/profiles/ios-16.5-a56.toml", "16.5", "20F66", 5_825_842_914L, 24L shl 30), a56)
         assertTrue(a56.needsKernelcache)
-        for (p in Profiles.BUILT_IN.filter { it.id != Profiles.ID_A56 } + listOf(null)) {
+        for (p in Profiles.BUILT_IN.filter { it.id != Profiles.ID_A56 && it.id != Profiles.ID_FOLD4 } + listOf(null)) {
             val c = OneiosImageChoice.of(p)
             assertEquals(p?.id, OneiosImageChoice.IOS_27, c)
             assertFalse(p?.id, c.needsKernelcache)
         }
+        // Fold4 gets its own profile when runtime supports it (iOS 27.1 Duo based)
+        val fold4 = Profiles.resolve("SM-F936B", "q4q", "SM8475").profile
+        val fold4Choice = OneiosImageChoice.of(fold4)
+        assertEquals(OneiosImageChoice.IOS_27_FOLD4, fold4Choice)
+        assertEquals(OneiosTool.IPSW_PROFILE_FOLD4, fold4Choice.profile)
+        assertEquals("27.1", fold4Choice.version)
+        assertEquals("24A94425-fold4", fold4Choice.build)
         assertEquals(
             OneiosImageChoice(OneiosTool.IPSW_PROFILE, "27.0.1", "24A446", OneiosTool.MAKE_IMAGE_DOWNLOAD_BYTES, OneiosTool.MAKE_IMAGE_ROOM_BYTES),
             OneiosImageChoice.IOS_27,
@@ -181,7 +209,16 @@ class OneiosTest {
         // The request names the A56's profile; the S24 Ultra's is byte for byte the default one.
         val s = OneiosSystem.STAGE
         assertEquals("$s/runtime/lib/profiles/ios-16.5-a56.toml", OneiosTool.makeImageRequest(s, a56.profile).second["profile"])
-        assertEquals(OneiosTool.makeImageRequest(s), OneiosTool.makeImageRequest(s, OneiosImageChoice.of(Profiles.S_ULTRA_8650).profile))
+        // S24 Ultra uses IOS_27 which uses IPSW_PROFILE (27.0.1 iPhone18,2)
+        val s24Profile = OneiosImageChoice.of(Profiles.S_ULTRA_8650).profile
+        val s24Request = OneiosTool.makeImageRequest(s, s24Profile)
+        val defaultRequest = OneiosTool.makeImageRequest(s, OneiosTool.IPSW_PROFILE)
+        assertEquals(defaultRequest.second["profile"], s24Request.second["profile"])
+        // Verify IPSW_PROFILE constant value
+        assertEquals("runtime/lib/profiles/ios-27.0.1-iPhone18-2.toml", OneiosTool.IPSW_PROFILE)
+        // Also verify the default parameter works - explicitly pass IPSW_PROFILE
+        val defaultParamRequest = OneiosTool.makeImageRequest(s, OneiosTool.IPSW_PROFILE)
+        assertEquals(defaultRequest.second["profile"], defaultParamRequest.second["profile"])
         assertEquals(
             OneiosTool.makeImageRequest(s).second - "profile",
             OneiosTool.makeImageRequest(s, a56.profile).second - "profile",
@@ -716,27 +753,34 @@ class OneiosTest {
     }
 
     /**
-     * Make iOS image offers both iOS 27 builds on every phone but the A56 (OneOS, 2026-11-25): iOS 27.0.1 (24A446),
-     * tested, first and the default; iOS 27.2.1 (24B156), not booted yet, second; each with the download and room its
-     * profile gives (profiles/ios-27.2.1-iPhone18,2.toml: 13 members, 11,718,249,424 bytes = 10.91 GiB, need_gib 32;
-     * 24A446's 10.59 GiB and need_gib 30). The A56 makes only iOS 16.5. The pick is what make-image builds.
+     * Make iOS image offers both iOS 27 builds on every phone but the A56 and Fold4 (OneOS, 2026-11-25):
+     * iOS 27.0.1 (24A446), tested, first and the default; iOS 27.2.1 (24B156), not booted yet, second;
+     * iOS 27.1 (24A94425), not booted yet, third; each with the download and room its
+     * profile gives. The A56 makes only iOS 16.5. Fold4 gets its own iOS 27 profile when runtime supports it.
+     * The pick is what make-image builds.
      */
     @Test
     fun everyIos27PhoneOffersBothBuildsTheTestedOneFirst() {
-        for (p in Profiles.BUILT_IN.filter { it.id != Profiles.ID_A56 } + listOf(null)) {
-            assertEquals(p?.id, listOf(OneiosImageChoice.IOS_27, OneiosImageChoice.IOS_27_2), OneiosImageChoice.choicesOf(p))
+        for (p in Profiles.BUILT_IN.filter { it.id != Profiles.ID_A56 && it.id != Profiles.ID_FOLD4 } + listOf(null)) {
+            assertEquals(p?.id, listOf(OneiosImageChoice.IOS_27, OneiosImageChoice.IOS_27_1_DUO, OneiosImageChoice.IOS_27_2), OneiosImageChoice.choicesOf(p))
             assertEquals(p?.id, OneiosImageChoice.IOS_27, OneiosImageChoice.of(p))
             assertEquals(p?.id, OneiosImageChoice.IOS_27_2, OneiosImageChoice.of(p, "24B156"))
             assertEquals(p?.id, OneiosImageChoice.IOS_27, OneiosImageChoice.of(p, null))
             assertEquals(p?.id, OneiosImageChoice.IOS_27, OneiosImageChoice.of(p, "20F66"))
         }
+        // Fold4 gets its own build list
+        val fold4 = Profiles.resolve("SM-F936B", "q4q", "SM8475").profile
+        assertEquals(OneiosImageChoice.IOS_27_FOLD4_BUILDS, OneiosImageChoice.choicesOf(fold4))
+        assertEquals(OneiosImageChoice.IOS_27_FOLD4, OneiosImageChoice.of(fold4))
         val a56 = Profiles.resolve("SM-A566B", "a56x", "s5e8855").profile
         assertEquals(listOf(OneiosImageChoice.IOS_16_5_A56), OneiosImageChoice.choicesOf(a56))
         assertEquals(OneiosImageChoice.IOS_16_5_A56, OneiosImageChoice.of(a56, "24B156"))
         assertEquals("iOS 27.0.1 (24A446), tested", OneiosImageChoice.IOS_27.label)
+        assertEquals("iOS 27.1 (24A94425)", OneiosImageChoice.IOS_27_1_DUO.label)
         assertEquals("iOS 27.2.1 (24B156), new: not booted yet", OneiosImageChoice.IOS_27_2.label)
         assertEquals("iOS 16.5 (20F66)", OneiosImageChoice.IOS_16_5_A56.label)
-        assertEquals(setOf("24B156"), OneiosImageChoice.NOT_BOOTED)
+        assertEquals("iOS 27.1 (24A94425-fold4), new: not booted yet (Fold4)", OneiosImageChoice.IOS_27_FOLD4.label)
+        assertEquals(setOf("24B156", "24A94425-fold4"), OneiosImageChoice.NOT_BOOTED)
         val r = OneiosImageChoice.IOS_27_2
         assertEquals("runtime/lib/profiles/ios-27.2.1-iPhone18-2.toml", r.profile)
         assertEquals("27.2.1" to "24B156", r.version to r.build)

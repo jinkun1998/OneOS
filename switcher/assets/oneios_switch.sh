@@ -1960,7 +1960,7 @@ elif [ -f "$DH" ] && [ ! -L "$DH" ] && [ -x "$DH" ] && root_only "$DH"; then
     # This session's log only: the boot screen's hand-off (display_up) reads its markers, and a
     # "first frame posted" of an earlier session must not end this session's boot screen early.
     [ -f "$CTL/display.log" ] && mv -f "$CTL/display.log" "$CTL/display.log.1" 2>/dev/null
-    "$BB" setsid "$DH" --session "$SESSION" --takeover --wait 60 </dev/null >>"$CTL/display.log" 2>&1 &
+    "$BB" setsid "$DH" --session "$SESSION" --takeover --format rgbx --wait 60 </dev/null >>"$CTL/display.log" 2>&1 &
     DP=$!
     echo "$DP" > "$CTL/display.pid"
     echo 0 2>/dev/null > "/proc/$DP/oom_score_adj"

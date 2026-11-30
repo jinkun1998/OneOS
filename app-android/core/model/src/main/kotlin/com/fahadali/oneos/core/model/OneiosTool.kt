@@ -42,6 +42,15 @@ object OneiosTool {
      * `profiles/ios-27.2.1-iPhone18,2.toml`; a runtime packs every profile of OneiOS's `profiles/`). Relative to the stage.
      */
     const val IPSW_PROFILE_27_2 = "runtime/lib/profiles/ios-27.2.1-iPhone18-2.toml"
+    const val IPSW_PROFILE_27_1_DUO = "runtime/lib/profiles/ios-27.1-iPhone19-4.toml"
+
+    /**
+     * iOS 27.1 (24A94425) for Galaxy Z Fold4 (SM8475): future OneiOS runtime profile.
+     * Requires OneiOS to build kernelcache with SM8475 kexts and Fold4 devicetree.
+     * Uses the same IPSW as the Duo build (iPhone19,4) with Fold4-specific kernel/devicetree.
+     * Relative to the stage when the runtime adds this profile.
+     */
+    const val IPSW_PROFILE_FOLD4 = "runtime/lib/profiles/ios-27.1-fold4.toml"
 
     /**
      * The pairing files' folder of the 24A446 kexts (stage-relative; the app's `assets/kb/`): the tool's defaults for
@@ -387,6 +396,20 @@ data class OneiosImageChoice(
             OneiosTool.IPSW_PROFILE_27_2, "27.2.1", "24B156", 11_718_249_424L, 36L shl 30,
         )
 
+        val IOS_27_1_DUO = OneiosImageChoice(
+            OneiosTool.IPSW_PROFILE_27_1_DUO, "27.1", "24A94425", 10_800_000_000L, 36L shl 30,
+        )
+
+        /**
+         * iOS 27 for Galaxy Z Fold4 (SM8475): future OneiOS runtime profile.
+         * Requires OneiOS to build kernelcache with SM8475 kexts and Fold4 devicetree.
+         * Offered only when the runtime provides ios-27.1-fold4.toml.
+         * Untested on Fold4: will be marked "new: not booted yet" until a phone boot passes.
+         */
+        val IOS_27_FOLD4 = OneiosImageChoice(
+            OneiosTool.IPSW_PROFILE_FOLD4, "27.1", "24A94425-fold4", 10_800_000_000L, 36L shl 30,
+        )
+
         /**
          * iOS 16.5 (20F66) from Apple's iPhone X IPSW, for the Galaxy A56 (OneiOS issue 73; the runtime's
          * `lib/profiles/ios-16.5-a56.toml`): its 11 members are 5,825,842,914 bytes, its `need_gib` is 20 (the
@@ -402,23 +425,30 @@ data class OneiosImageChoice(
          * line in the confirm. Moves out once a phone boot of it passes (then the order and the notes change; nothing
          * else blocks it).
          */
-        val NOT_BOOTED: Set<String> = setOf(IOS_27_2.build)
+        val NOT_BOOTED: Set<String> = setOf(IOS_27_2.build, IOS_27_FOLD4.build)
 
         /** What the list says of each build beside its name ([label]): 27.0.1 stays the tested one until 27.2.1 boots. */
         val NOTES: Map<String, String> = mapOf(
             IOS_27.build to "tested",
             IOS_27_2.build to "new: not booted yet",
+            IOS_27_FOLD4.build to "new: not booted yet (Fold4)",
         )
 
         /** The iOS 27 builds of iPhone18,2 a set can be made of, the recommended (tested) one first. */
-        val IOS_27_BUILDS: List<OneiosImageChoice> = listOf(IOS_27, IOS_27_2)
+        val IOS_27_BUILDS: List<OneiosImageChoice> = listOf(IOS_27, IOS_27_1_DUO, IOS_27_2)
+
+        /** The iOS 27 build for Galaxy Z Fold4 (SM8475), separate from iPhone18,2 builds. */
+        val IOS_27_FOLD4_BUILDS: List<OneiosImageChoice> = listOf(IOS_27_FOLD4)
 
         /**
-         * What Make iOS image offers on a phone, the recommended one first: the Galaxy A56 only iOS 16.5; every other
-         * phone (or none known) iOS 27.0.1 (24A446), tested, then iOS 27.2.1 (24B156), not booted yet.
+         * What Make iOS image offers on a phone, the recommended one first: the Galaxy A56 only iOS 16.5;
+         * Galaxy Z Fold4 (SM8475) iOS 27 for Fold4 when runtime supports it; every other phone iOS 27.0.1 (24A446),
+         * tested, then iOS 27.2.1 (24B156), not booted yet.
          */
         fun choicesOf(profile: PhoneProfile?): List<OneiosImageChoice> =
-            if (profile?.id == Profiles.ID_A56) listOf(IOS_16_5_A56) else IOS_27_BUILDS
+            if (profile?.id == Profiles.ID_A56) listOf(IOS_16_5_A56)
+            else if (profile?.id == Profiles.ID_FOLD4) IOS_27_FOLD4_BUILDS
+            else IOS_27_BUILDS
 
         /** The phone's recommended choice ([choicesOf]'s first): iOS 16.5 on the A56, iOS 27.0.1 everywhere else, as before. */
         fun of(profile: PhoneProfile?): OneiosImageChoice = choicesOf(profile).first()

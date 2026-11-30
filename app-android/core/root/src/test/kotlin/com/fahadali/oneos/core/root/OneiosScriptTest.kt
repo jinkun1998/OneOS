@@ -3576,7 +3576,7 @@ class OneiosScriptTest {
         Thread.sleep(400)
         assertTrue(p.isAlive && !File(d, "stop").exists())
         // The helper, connected and with its layer up, but no frame yet and no ready: the screen stays.
-        f.proc(7100, "app_process", cmdline = "app_process /system/bin OneiOSDisplay --session ${f.session} --takeover --wait 60")
+        f.proc(7100, "oneios-display", cmdline = "${f.stage}/runtime/bin/oneios-display --session ${f.session} --takeover --format rgbx --wait 60")
         File(f.control, "display.pid").writeText("7100\n")
         File(f.control, "display.log").writeText("oneios-display: guest frame 1440x3120, stride 5760\noneios-display: layer up\n")
         Thread.sleep(400)
@@ -3600,7 +3600,7 @@ class OneiosScriptTest {
     fun readyHandsTheBootScreenOverAndADeadRendererIsGivenUp() = each { f ->
         f.phone(scale = 20)
         val d = bootScreen(f)
-        f.proc(7100, "oneios-display", cmdline = "${f.stage}/runtime/bin/oneios-display --session ${f.session} --takeover --wait 60")
+        f.proc(7100, "oneios-display", cmdline = "${f.stage}/runtime/bin/oneios-display --session ${f.session} --takeover --format rgbx --wait 60")
         File(f.control, "display.pid").writeText("7100\n")
         File(f.control, "display.log").writeText("oneios-display: layer up\n")
         val p = feeder(f, d)
