@@ -426,10 +426,14 @@ death_notes() { # <xnuhost pid>
     fi
 }
 
+# Progress line for the app's preflight screen (oneios_root.sh turns CHECKING: into @@STEP live).
+checking() { echo "CHECKING: $*"; }
+
 # --- THE STAGE (no root tools needed; also what the tests run) -------------
 # The runtime package and the image set as oneios_root.sh staged them. A
 # missing runtime or image is the usual refusal: one line that says which.
 stage_checks() {
+    checking "Checking staged runtime files…"
     [ -d "$STAGE" ] && [ ! -L "$STAGE" ] || refuse "OneiOS is not set up on this phone ($STAGE is missing)"
     root_only "$STAGE" || refuse "$STAGE is not root's or is writable by others"
     for f in oneios_switch.sh oneios_return.sh; do
@@ -463,9 +467,15 @@ stage_checks() {
     [ "$(od -An -tx1 -N5 "$X" 2>/dev/null | tr -d ' \n')" = 7f454c4602 ] &&
         [ "$(od -An -tx1 -j18 -N2 "$X" 2>/dev/null | tr -d ' \n')" = b700 ] ||
         refuse "xnuhost is not an arm64 program"
+    if [ "$QUICK" = 1 ]; then
+        checking "Checking staged runtime list…"
+    else
+        checking "Verifying runtime file hashes…"
+    fi
     check_list runtime full
 
     # The image set: its format must be one this runtime boots.
+    checking "Checking staged iOS image…"
     IC="$STAGE/image.conf"
     [ -f "$IC" ] && [ -d "$STAGE/image" ] && [ ! -L "$STAGE/image" ] ||
         refuse "no iOS image set is staged: import the one you built with OneiOS's scripts in the OneOS app"
@@ -478,6 +488,11 @@ stage_checks() {
         *",$I_FORMAT,"*) ;;
         *) refuse "the image set is format $I_FORMAT, the runtime ${R_VERSION:-?} boots format(s) ${R_FORMATS:-none}: build the image again or take a matching runtime" ;;
     esac
+    if [ "$QUICK" = 1 ]; then
+        checking "Checking staged iOS image list…"
+    else
+        checking "Verifying iOS image hashes…"
+    fi
     check_list image ids
 }
 # <runtime|image> <full|ids>: $STAGE/<kind>.sha256 lists exactly the files of
@@ -620,12 +635,12 @@ cap_policies() {
 }
 # The Android takeover's stops (OneiOS docs/plan-ios-first-session.md 4, stage 2b): services of One UI's zygote's
 # restart list that no bridge of a session uses. Every return restarts this list already (oneios_return.sh, Gate B
-# and its step 4), so a stop adds no new step to the way back. The first six are the default; netd and media only when
-# the image's xnuhost.conf names them (a Wi-Fi join and an encode without them are not yet checked on the phone).
+# and its step 4), so a stop adds no new step to the way back. The first five are the default; mediametrics (needed
+# by oneios-encoder's AMediaCodec / libmediametrics), netd, and media only when the image's xnuhost.conf names them.
 # takeover-stops= (the last such line of image/xnuhost.conf, then image/overlay/userland/xnuhost.conf): default, none,
 # or names of this list separated by commas. OneiOS's xnuhost checks the same word (config.rs TAKEOVER_STOPPABLE).
 TAKEOVER_STOPPABLE="cameraserver mediaextractor mediametrics media.tuner perfmond wificond netd media"
-TAKEOVER_DEFAULT="cameraserver mediaextractor mediametrics media.tuner perfmond wificond"
+TAKEOVER_DEFAULT="cameraserver mediaextractor media.tuner perfmond wificond"
 DISPLAY_BACK=shm
 display_back_pick() {
     v=$(cat "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" 2>/dev/null |
@@ -782,6 +797,7 @@ takeover_memory() {
     fi
 }
 takeover_checks() { # <xnuhost to ask>
+    checking "Checking Android takeover mode (xnuhost --host-info)…"
     # The stop list first: a word xnuhost does not know would make it refuse the conf below, with a less clear line.
     takeover_stops_pick
     info=$("$1" --host-info $(for f in "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf"; do [ -f "$f" ] && echo "--config $f"; done) 2>&1 </dev/null)
@@ -998,13 +1014,17 @@ case "$MODE" in
     --usb-watch)
         # The session's USB watcher, started once One UI's framework is stopped
         # (above, "USB AND ADB DURING A SESSION"); its lines go to control/usb.log.
-        # Every 3 s it reads the gadget and logs it when it changed; at most one
-        # repair every 21 s, in this order: adbd not running (ctl.start adbd); adb
-        # gone from sys.usb.config (One UI's value again); the UDC file empty while
-        # One UI had it bound (One UI's controller written); a cable in for 15 s
-        # with the UDC still "not attached", "attached" or "powered" (sys.usb.config
-        # none, then One UI's: init or the HAL binds it again; twice per plug-in at
-        # most, so a charger that never enumerates is left alone). Not with USB
+        # Every 3 s it reads the gadget and logs it when it changed. A cable that
+        # is not online (usb/online not 1, unreadable included) puts it offline at
+        # once: no repair at all while unplugged. Two cable=1 samples in a row bring
+        # it online again (a one-sample VBUS bounce does not, and does not reset the
+        # re-arm budget). Online, at most one repair every 21 s, in this order: adbd
+        # not running (ctl.start adbd); adb gone from sys.usb.config (One UI's value
+        # again); the UDC file empty while One UI had it bound (One UI's controller
+        # written); online for 15 s with the UDC still "not attached", "attached" or
+        # "powered" (sys.usb.config none, then One UI's: init or the HAL binds it
+        # again; twice per debounced plug-in at most, so a charger that never
+        # enumerates is left alone). Not with USB
         # debugging off at the switch. Ends on control/usb-watch.off, or when the
         # session is over. Not the way back: nothing of the return waits for it.
         echo $$ > "$CTL/usb-watch.pid"
@@ -1025,15 +1045,28 @@ case "$MODE" in
         act() { [ "$REPAIR" = 1 ] || return 0; "$@"; }
         udc_put() { [ "$REPAIR" = 1 ] || return 0; echo "$1" 2>/dev/null > "$UDC_FILE"; }
         usay "watching every ${EVERY} s: keeps config $CFG, adbd and UDC ${CTRL:-?} (bound '${BOUND}' at the switch), repairs $([ "$REPAIR" = 1 ] && echo on || echo off)"
-        last=""; n=0; fix=-100; plug=0; tries=0; cable0=""
+        last=""; n=0; fix=-100; plug=0; tries=0; offline=1; online_samples=0
         while [ ! -e "$CTL/usb-watch.off" ]; do
             case "$(cat "$CTL/state" 2>/dev/null)" in returning|returned|failed) usay "the session is over: the watcher ends"; exit 0 ;; esac
             now=$(usb_now)
             [ "$now" = "$last" ] || { usay "$now"; last=$now; }
             cable=$(usb_read "$T/sys/class/power_supply/usb/online")
-            if [ "$cable" = 1 ] && [ "$cable0" != 1 ]; then plug=$n; tries=0; fi
-            cable0=$cable
-            if [ $((n - fix)) -ge 7 ]; then
+            # Offline at once on anything but cable=1 (no adbd, config or UDC write while unplugged); online again
+            # only after two cable=1 samples in a row, so a VBUS bounce never resets the re-arm budget
+            # (SuperManzDev/oneios-s25u-bringup 109c3bce, thermalsafe4).
+            if [ "$cable" != 1 ]; then
+                [ "$offline" = 1 ] || usay "cable is '${cable:-unreadable}': offline immediately; USB repairs suspended"
+                offline=1; online_samples=0
+            elif [ "$offline" = 1 ]; then
+                online_samples=$((online_samples + 1))
+                if [ "$online_samples" -ge 2 ]; then
+                    offline=0; plug=$n; tries=0
+                    usay "cable=1 for two samples in a row: online after debounce; USB repairs may resume"
+                else
+                    usay "cable=1 once: still offline (1 of 2 samples)"
+                fi
+            fi
+            if [ "$offline" = 0 ] && [ $((n - fix)) -ge 7 ]; then
                 cfg=$(getprop sys.usb.config)
                 b=$(usb_read "$UDC_FILE"); [ "$b" != none ] || b=""
                 if [ "$(getprop init.svc.adbd)" != running ]; then
@@ -1108,10 +1141,19 @@ case "$MODE" in
         # /proc/mounts, and on the Galaxy A56 (issue 73, 2026-11-24) the bind of the single file
         # oneios_switch.sh was not listed there ("mount: can't find /data/oneios_switch.sh in
         # /proc/mounts", status 70, xnuhost never started). The kernel needs only the target.
+        # Where busybox's two-path remount still fails (KernelSU's busybox 1.36 on the Galaxy S26 SC-51G,
+        # burugou05-wq/OneOS d8d58e64), the runtime's xnuhost --ro-bind makes the same mount(2) call itself
+        # (MS_BIND|MS_REMOUNT|MS_RDONLY; OneiOS runtime/xnuhost/src/session.rs). Only as the fallback: a
+        # runtime without --ro-bind fails it, and the step ends as before.
         for d in runtime image control bin oneios_switch.sh oneios_return.sh; do
             [ -e "/data/$d" ] || continue
             at "making /data/$d read-only"
-            "$BB" mount --bind "/data/$d" "/data/$d" && "$BB" mount -o remount,bind,ro "/data/$d" "/data/$d" || {
+            "$BB" mount --bind "/data/$d" "/data/$d" && {
+                "$BB" mount -o remount,bind,ro "/data/$d" "/data/$d" || {
+                    echo "oneios inner: busybox could not remount /data/$d read-only: xnuhost --ro-bind /data/$d"
+                    "/data/runtime/$R_XNUHOST" --ro-bind "/data/$d"
+                }
+            } || {
                 "$BB" grep -F " /data/$d " /proc/self/mountinfo 2>/dev/null | "$BB" sed 's/^/oneios inner: mountinfo: /'
                 die_inner "could not make /data/$d read-only"
             }
@@ -1608,6 +1650,18 @@ elif [ "$S24U" = 1 ]; then
             echo "WARNING: through this switch. Its watchdog hand-off and the return to One UI in place are not"
             echo "WARNING: verified on it (a magic close of /dev/watchdog was refused, EBUSY). A return that fails"
             echo "WARNING: restarts the phone into One UI." ;;
+        # The Galaxy S26 (base), only on its three profiles (OneOS Profiles s-8850, s-8850-jp, s-9965).
+        SM-S942*:m1q:SM8850|SC-51G*:m1q:SM8850|SM-S942*:m1s:s5e9965)
+            echo "WARNING: Galaxy S26 (${P_SOC:-?}): using OneiOS's galaxy-s26 / galaxy-s26-exynos host row"
+            echo "WARNING: (1080x2340@120 fallback); this switch, the watchdog hand-off and the return to One UI"
+            echo "WARNING: in place are not verified on Galaxy S26 hardware here (another fork reports a session on"
+            echo "WARNING: the SC-51G). A return that fails restarts the phone into One UI." ;;
+        # The Galaxy S25 Ultra, S25+ and S25 (OneOS Profiles s-ultra-8750, s-plus-8750, s-8750; OneiOS issue 100).
+        SM-S938*:pa3q:SM8750|SM-S936*:pa2q:SM8750|SM-S931*:pa1q:SM8750)
+            case "$P_DEVICE" in pa3q) S25_ROW=galaxy-s25-ultra ;; pa2q) S25_ROW=galaxy-s25-plus ;; *) S25_ROW=galaxy-s25 ;; esac
+            echo "WARNING: Galaxy S25 family (SM8750): using OneiOS's $S25_ROW host row; this switch, the watchdog"
+            echo "WARNING: hand-off and the return to One UI in place are not verified on this phone here."
+            echo "WARNING: A return that fails restarts the phone into One UI." ;;
     esac
 fi
 
@@ -1622,6 +1676,7 @@ if [ "$A56" = 1 ] && [ "$I_BUILD" != 20F66 ]; then
 fi
 
 # Root tools: the root manager's own busybox and resetprop, as oneos_switch.sh.
+checking "Checking root tools (busybox, resetprop)…"
 BB=""
 for c in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
     [ -x "$c" ] && { BB=$c; break; }
@@ -1655,6 +1710,7 @@ if [ -z "$SELF_NS" ] || [ "$SELF_NS" != "$INIT_NS" ]; then
 fi
 
 # One UI must be whole and no session of either kind may be up.
+checking "Checking One UI state and active sessions…"
 [ "$(getprop sys.boot_completed)" = 1 ] || refuse "One UI has not finished starting"
 [ "$(getprop init.svc.zygote)" = running ] && pidof system_server >/dev/null 2>&1 ||
     refuse "One UI's framework is not running (another session, or a return in progress): restart the phone first"
@@ -1663,7 +1719,8 @@ left=$(awk -v s="$STAGE" -v o="$ANDROID_STAGE" '$5 == s || index($5, s "/") == 1
 [ -z "$left" ] || refuse "mounted under a stage ($left): a session is running or never returned; restart the phone first"
 if [ "$(cat "$CTL/boot" 2>/dev/null)" = "$(boot_id)" ]; then
     case "$(cat "$CTL/state" 2>/dev/null)" in
-        starting|running|returning) refuse "an iOS session of this boot is still open ($(cat "$CTL/state")): restart the phone first" ;;
+        returning) refuse "returning to One UI is still finishing: wait a moment and check again" ;;
+        starting|running) refuse "an iOS session of this boot is still open ($(cat "$CTL/state")): restart the phone first" ;;
     esac
 fi
 op=$(cat "$CTL/xnuhost.pid" 2>/dev/null)
@@ -1675,6 +1732,7 @@ for p in $(head -n 3 /sys/fs/cgroup/oneios_session/cgroup.procs 2>/dev/null); do
 [ -z "$old" ] || refuse "processes of an earlier iOS session are still running (cgroup oneios_session: $old): restart the phone first"
 
 # The ways back: the volume keys, and enough battery to get there.
+checking "Checking volume keys, battery and free space…"
 command -v getevent >/dev/null 2>&1 || refuse "no getevent: Volume Up + Volume Down could not return to One UI"
 command -v ps >/dev/null 2>&1 || refuse "no ps: the key readers could not be told apart"
 KEYS=$(getevent -pl 2>/dev/null)
@@ -1942,6 +2000,8 @@ fi
 # watcher and the return go by.
 echo "$XP" > "$CTL/xnuhost.pid"
 echo "$XNS" > "$CTL/mntns"
+# Never overwrite returning/returned if a return began while xnuhost was starting.
+return_asked && end_for_return "the session entered running"
 echo running > "$CTL/state"
 echo "xnuhost: pid $XP in mount namespace $XNS, log $SESSION/xnuhost.log"
 

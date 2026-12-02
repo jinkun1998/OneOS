@@ -1,5 +1,7 @@
 package com.fahadali.oneos.ui
 
+import com.fahadali.oneos.session.UpdateCheck
+
 class OneOsApplication : android.app.Application() {
     init {
         // Tester builds (-Poneos.a17OnA16=true) only. Here, in the constructor, because the findings provider is
@@ -10,5 +12,6 @@ class OneOsApplication : android.app.Application() {
     override fun onCreate() {
         super.onCreate()
         androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+        UpdateCheck.run(this)
     }
 }

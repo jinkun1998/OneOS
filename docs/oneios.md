@@ -91,6 +91,32 @@ every step saying what to do now, what is done (versions, sizes, checks), what i
 words with its fix ("In the app"). Screens only: no root verb, argument, check or script changed. Not compiled
 or opened on a device yet.
 
+**Updates, live progress, pre-switch check clarity, and one-tap log sharing** (2026-11-28):
+1. **Automatic update checks** (`UpdateCheck`, `OneiosUpdates`, `OneiosAppReleases`): one hourly GitHub release check
+   against `akshaynexus/OneiOS` latest release at app start and screen resume answers both the runtime version and the
+   OneiOS-signed `OneOS-oneios-<version>-debug.apk` (with `.sha256` verification); kernel staleness comes from the
+   phone's own status. The main screen and iOS 27's page show one "Update available" card/banner listing runtime,
+   kernel, and app updates with one-tap install.
+2. **Real progress during Update the kernel** (`OneiosKbInput`, `OneiosKernelUpdate`, `OneiosToolJob`, `OneiosSteps`,
+   `OneiosToolActivity`, `OneiosActivity`): shows live pairing progress (`Pairing file k of N`), download bytes,
+   `oneios-tool serve prelink` step names and latest output line, and a live 1-second elapsed timer (`42 s`, `1 min 15 s`).
+3. **Clearer pre-switch check without Android check blocking** (`OneiosJob`, `oneios_root.sh`, `oneios_switch.sh`,
+   `OneiosSwitchActivity`): read-only iOS status checks no longer wait behind Android's read-only `StageCheck`;
+   `oneios_switch.sh` emits `CHECKING: ...` at every preflight stage and `oneios_root.sh` streams them live as `@@STEP`
+   lines with a live elapsed timer. Every safety check for the way back to One UI is unchanged.
+4. **One-tap Share logs & Copy GitHub issue text** (`OneiosBugReport`, `OneiosLogsJob`, `OneiosLogsActivity`,
+   `OneiosActivity`): one tap builds and shares a zip bundling `xnuhost.log`, switch/return/display/feeder logs,
+   best-effort iOS last-boot unified log (`oneios-tool serve ioslog-show`), `summary.txt`, and versions, plus a
+   one-tap "Copy GitHub issue text" button (versions + session summary; no personal data or Apple files).
+5. **Fix repeated kernel update loop** (OneiOS issue 86, `oneios_root.sh`, `OneiosActivity`): `do_finish_kernel` used
+   basic-regex `grep -v '^kernel_build_id=\|^kernel_kc_sha256='`, which Android's toybox `grep` does not alternate on,
+   leaving the old `kernel_build_id=` above the new one so `conf` (`head -n 1`) kept reporting the old kernel after
+   activation. `do_finish_kernel` now filters prior keys with `awk`, and `conf`/`do_restore_kernel` read the last
+   matching line (`tail -n 1`) so phones with already-duplicated `image.conf` entries recover immediately on `status`.
+   `OneiosActivity` also shows the staged image build's expected runtime kernel on the Kernel row (matching
+   `OneiosLogsActivity` for `24B156`). Host-tested (`OneiosScriptTest.aSecondKernelUpdateReplacesKernelBuildIdInImageConfAndHealsDuplicates`);
+   not yet booted on a phone.
+
 ## Where its pieces come from
 
 | Piece | Where from | In git or a release? |
@@ -108,7 +134,7 @@ Both are a zstd-compressed tar with a manifest at the top: `runtime.json` or `ma
 
 `OneiosSystem.testedOn` (`core/model/.../Oneios.kt`, `TESTED_PROFILE_IDS`) is true for one profile, `s-ultra-8650`
 (SM-S928, e3q, SM8650), and `oneios_switch.sh` checks the same three properties itself before anything else
-(`OneiosSystem.offeredOn` is true for it and for the Galaxy A56: below). That is every S24
+(`OneiosSystem.offeredOn` is true for it, for the Galaxy S25 Ultra, S25+, S25, S26 Ultra and S26, and for the Galaxy A56: below). That is every S24
 Ultra model number, with the same card, gate and switch as the owner's SM-S928B: the US SM-S928U and U1, the
 Canadian SM-S928W (its stock firmware carries the US bootloader `S928USQU...` and vendor model `SM-S928U`, which the
 custom-ROM rule takes since 0.4.89), the Korean SM-S928N and the Chinese SM-S9280 (host-tested: `OneiosTest`,
@@ -131,6 +157,31 @@ it ("hardware diagnostics only", in the app and in the root script); this fork k
 (`OneiosTest.theS26UltraIsWarnedWithWhatIsKnownNotRefused`, `OneiosScriptTest.theSwitchTakesEveryS24UltraModelAsTheTestedPhone`).
 What was taken from that fork and what was not, with the reasons: OneiOS `docs/s26.md` and `docs/forks.md`. Nothing
 here was run on an S26 Ultra.
+
+**Offered since OneiOS issue 100** (2026-11-29; "No ios page on newest oneos version (0.5.101)" on a Galaxy S25+):
+the S26 Ultra (`s-ultra-8850`) and the Galaxy S25 Ultra (`s-ultra-8750`, SM-S938, pa3q), S25+ (`s-plus-8750`,
+SM-S936, pa2q) and S25 (`s-8750`, SM-S931, pa1q; all SM8750) had profiles and OneiOS host rows (`galaxy-s26-ultra`,
+`galaxy-s25-ultra`, `galaxy-s25-plus`, `galaxy-s25`) but were missing from `OneiosSystem.PROFILE_IDS`, so
+`offeredOn` hid the card in Choose a system and the iOS page on them. They are in it now, and not in
+`TESTED_PROFILE_IDS`: `OneiosSystem.gate` warns each with its note (`NOT_THIS_PHONE_NOTES`: the S25+'s names
+its `1440x3120@120` fallback, the S25's `1080x2340@120`) until the not-this-phone tick, Make iOS image makes iOS 27,
+and `oneios_switch.sh` prints three `WARNING: Galaxy S25 family (SM8750): ...` lines naming the host row for exactly
+those model, codename and chip triples. No Android takeover on the S25s. The Galaxy S25 Edge (SM-S937, psq) has no
+host row and stays unoffered. Host-tested only (`OneiosTest.theGalaxyS25FamilyIsOfferedAndWarnedWithItsNote`,
+`OneiosTest.theS26UltraIsWarnedWithWhatIsKnownNotRefused`,
+`OneiosScriptTest.theSwitchTakesEveryS24UltraModelAsTheTestedPhone`); nothing of it was run on those phones here.
+
+**The Galaxy S26 (base)** (2026-11-29, from `burugou05-wq/OneOS` `d8d58e64`; OneiOS `galaxy-s26` and
+`galaxy-s26-exynos` host rows) is offered on its three profiles only: `s-8850` (SM-S942, m1q, SM8850), `s-8850-jp`
+(the docomo SC-51G, m1q, SM8850) and `s-9965` (SM-S942, m1s, s5e9965) are in `OneiosSystem.PROFILE_IDS`, so the card
+in Choose a system, the iOS page's setup steps and Make iOS image (iOS 27, 24A446) show there. An S26 model or
+codename no profile matches (an SM-S941, an SCG36, another device name) gets no card: unlike that fork, nothing
+offers the system to a phone by its name alone. Not in `TESTED_PROFILE_IDS`: `OneiosSystem.gate` warns it with
+`S26_BASE_NOTE` until the not-this-phone tick, and `oneios_switch.sh` prints four `WARNING: Galaxy S26 (SOC): ...`
+lines for exactly those three model, codename and chip triples. No Android takeover there. That fork reports a
+session on the SC-51G (Home Screen, Adreno 840 3D, `1080x2340@120`, the return in place, 2026-11-24); nothing of it
+was run here (`OneiosTest.theGalaxyS26IsOfferedAndWarnedWithItsNote`,
+`OneiosScriptTest.theSwitchTakesEveryS24UltraModelAsTheTestedPhone`).
 
 ### The Galaxy A56 (iOS 16.5, untested)
 
@@ -189,6 +240,15 @@ before the `<` now: on the A56 (no KGSL) "can't open .../kgsl-3d0/gpu_available_
 `switch.log`. Tested: `OneiosScriptTest.theReadOnlyRemountNamesBothPathsAndTheScriptsAreChecked`,
 `aMissingClockNodeSaysNothing`; not yet on an A56.
 
+**Where the two-path remount still fails** (KernelSU's busybox 1.36 on the Galaxy S26 SC-51G, `burugou05-wq/OneOS`
+`d8d58e64`, `exit 70` at "making /data/oneios_switch.sh read-only"), the inner shell prints `oneios inner: busybox
+could not remount /data/X read-only: xnuhost --ro-bind /data/X` and runs the staged runtime's `xnuhost --ro-bind
+/data/X` (OneiOS `runtime/xnuhost/src/session.rs`: the same `mount(2)` call, `MS_BIND|MS_REMOUNT|MS_RDONLY`, made
+directly). The busybox remount stays the first try; a runtime without `--ro-bind` fails it too, and the step ends as
+before (mountinfo line, "could not make ...", status 70). Tested:
+`OneiosScriptTest.theReadOnlyStepFallsBackToXnuhostRoBindOnlyWhenTheRemountFails` (the loop in a shell with stand-ins
+for busybox and xnuhost); not run on a phone.
+
 **Update the kernel and the name on the A56** (issue 73, 2026-11-24, runtime 0.1.22): Update the kernel refused
 "The prelink inputs pair Apple's build 24A446, but the staged image set is 20F66: a kernel built from them must never
 boot it." The A56's 20F66 set has the 24A446 kernel by design (`ios-16.5-a56.toml`: its kernel.kc is OneiOS's XNU with
@@ -206,8 +266,8 @@ Android guests' tables, pins or tests know it.
 ### iOS 27.2.1 (24B156): a second build to choose (new, not booted yet)
 
 **Make iOS image offers two iOS 27 builds** (the owner, 2026-11-25) on every phone it offers iOS 27 on (the S24 Ultra
-and every other profile but the Galaxy A56, which stays iOS 16.5 only; `OneiosSystem.PROFILE_IDS` itself is
-unchanged: today the S24 Ultra and the A56): **"iOS 27.0.1 (24A446), tested"**, first and recommended, and **"iOS
+and every other profile but the Galaxy A56, which stays iOS 16.5 only; `OneiosSystem.PROFILE_IDS`: the S24 Ultra, the
+S25 Ultra, S25+, S25, S26 Ultra, the S26's three profiles and the A56): **"iOS 27.0.1 (24A446), tested"**, first and recommended, and **"iOS
 27.2.1 (24B156), new: not booted yet"**, the build Apple signs now. `OneiosImageChoice.choicesOf(profile)`
 (`core/model/.../OneiosTool.kt`) lists them; `IOS_27_2` is the runtime's `lib/profiles/ios-27.2.1-iPhone18-2.toml`
 (OneiOS's `profiles/ios-27.2.1-iPhone18,2.toml`, on OneiOS branch `ios272/base` until it merges), 11,718,249,424
@@ -586,7 +646,7 @@ tiles, before One UI closes (OneiOS's `oneos/interface.md` section 6, "Getting b
 Two boxes, both every time: "I have read how to get back to One UI: Volume Up + Volume Down, both for 3 seconds"
 and the experimental tick. **Switch to iOS 27** is on only with both. On a phone that is not
 the Galaxy S24 Ultra (the A56 included: `OneiosJob.tested`) a third box, the not-this-phone tick, with the phone's
-note when it has one (`OneiosJob.notThisPhoneNote`: the S26 Ultra's, the A56's); **Switch** needs it too. The
+note when it has one (`OneiosJob.notThisPhoneNote`: the S25s', the S26s', the A56's); **Switch** needs it too. The
 experimental tick is what root's `switch` gets (`switch <versionCode> 1`), as before; the other box only gates the button.
 
 On the Galaxy S24 Ultra and the Galaxy S26 Ultra (`OneiosSystem.TAKEOVER_PROFILE_IDS`) one more box, unticked every time and
@@ -603,7 +663,10 @@ iOS 27's page. Once root has started the switch, One UI's framework stops and th
 ### 6. Back in One UI (return)
 
 After a return iOS 27's page shows under **Last session** how the session came back, and *Session logs* the logs
-with their summary (below). While a session is still open (one that never stopped One UI, or is stuck) the page's
+with their summary (below). While `oneios_return.sh` is finishing Gate C's post-unlock stability check in One UI
+(`control/state` is `returning`), the page shows *Finishing return to One UI…* with **Check again** and automatically
+re-checks every 3 seconds until `returned` is written (instead of showing "An iOS session is open" / **Back to One UI**).
+While a session is still open (`starting` or `running`: one that never stopped One UI, or is stuck) the page's
 button is **Back to One UI**.
 
 From 0.4.80 the switch first stages this build's two session scripts and the boot screen's three files again, so
@@ -1189,7 +1252,7 @@ runtime with xnuhost is staged, this is where every switch ends.**
    trips, LMh and xnuhost's own thermal step (OneiOS `runtime/bridges/thermal`) are what cap a session.
    Samsung's software watchdog gets its magic close and a feeder, as in an Android session. With USB debugging on, the USB watcher starts (below): adb stays on the USB gadget across unplug and replug.
 4. xnuhost starts in a **new mount namespace** in which the stage is bound over `/data`; `runtime`, `image`,
-   `control`, `bin` and the two session scripts are read-only there. It gets a cgroup of its own
+   `control`, `bin` and the two session scripts are read-only there (busybox's `mount -o remount,bind,ro SRC DST`; where that fails, `xnuhost --ro-bind`: "The first A56 runs" above). It gets a cgroup of its own
    (`/sys/fs/cgroup/oneios_session`), the v1 cpuset's root (`/dev/cpuset`: every core; the shell the app started kept the
    app's cpuset, and `background` allows only the A520s, where xnuhost's cpu-pin cannot place a vCPU on the X4 or an A720;
    `oneios inner: cpuset ...` in `session/xnuhost.log`) and `oom_score_adj` 500, so that it, not One UI's daemons or the way back,
@@ -1308,8 +1371,9 @@ An opt-in session mode, off by default: the vehicle for the speed of OneiOS's iO
   junction trips; the cell has nothing that caps the CPU. 50-55 C is under a Li-ion cell's usual 60 C [a guess].
 - **Its stops** (takeover-stages, 2026-11-23; OneiOS's plan, stage 2b): then `takeover_stops` stops the services of
   zygote's restart list that no bridge uses, from `takeover-stops=` of the image's `xnuhost.conf` (the last line, as
-  `session-mode=`): `default` (or none given) `cameraserver mediaextractor mediametrics media.tuner perfmond
-  wificond`; `netd` and `media` only when named; `none`. Only a service whose `init.svc` says `running` and that an
+  `session-mode=`): `default` (or none given) `cameraserver mediaextractor media.tuner perfmond wificond`;
+  `mediametrics` (kept by default for `oneios-encoder`'s `AMediaCodec` / `libmediametrics`), `netd`, and `media` only
+  when named; `none`. Only a service whose `init.svc` says `running` and that an
   `.rc` of `/system`, `/system_ext`, `/product`, `/vendor`, `/odm` or `/apex/*/etc` defines without `critical`. Each
   name goes to `control/base/stopped` before its `setprop ctl.stop`; then up to 5 s for each to end, so that xnuhost's
   `ram=auto` sees the RAM they held. `switch.log`: `Android takeover: stopped NAMES (from ...; control/base/stopped)[;
@@ -1384,15 +1448,21 @@ What the scripts do:
    no realtime thread; its pid in `control/usb-watch.pid`, its lines in `control/usb.log`) reads the gadget every 3 s
    (the properties `sys.usb.state`, `sys.usb.config`, `sys.usb.controller`, `sys.usb.ffs.ready`, `init.svc.adbd`
    and three named files: the UDC file, `/sys/class/udc/<controller>/state`, `/sys/class/power_supply/usb/online`)
-   and logs a line when it changed. At most one repair every 21 s (with the repairs on; off, logged only), each only back to One UI's own value, in this
+   and logs a line when it changed. **Offline** (since 2026-11-29, from `SuperManzDev/oneios-s25u-bringup` `109c3bce`,
+   thermalsafe4): any `usb/online` but `1` (`0`, unreadable, missing) puts it offline at once (`cable is '0': offline
+   immediately; USB repairs suspended`), and offline it writes nothing at all: no adbd, config or UDC repair while the
+   cable is out, however long. It is online again only after two `cable=1` samples in a row (`cable=1 once: still
+   offline (1 of 2 samples)`, then `cable=1 for two samples in a row: online after debounce`), so a one-sample VBUS
+   bounce neither starts a repair nor resets the re-arm budget; it starts offline, so the first repair comes after
+   two samples with the cable in. Tested: `OneiosScriptTest.theUsbWatcherStaysOfflineWhileUnpluggedAndDebouncesAReconnect`; not run on a phone. Online, at most one repair every 21 s (with the repairs on; off, logged only), each only back to One UI's own value, in this
    order:
    - adbd not running: `setprop ctl.start adbd`;
    - adb gone from `sys.usb.config`: One UI's config again (`setprop sys.usb.config mtp,adb` on a phone that had
      that);
    - the UDC file empty (or `none`) while One UI had it bound: One UI's controller written into it;
-   - a cable in for 15 s with the UDC still `not attached`, `attached` or `powered`: re-armed, `sys.usb.config none`
+   - online for 15 s with the UDC still `not attached`, `attached` or `powered`: re-armed, `sys.usb.config none`
      then One UI's config (what OneOS's adb watchdog of the Android sessions does), and the UDC written again if it
-     stayed empty. Twice per plug-in at most, so a charger that never enumerates is left alone.
+     stayed empty. Twice per debounced plug-in at most, so a charger that never enumerates is left alone.
    With USB debugging off at the switch it is not started. It ends on `control/usb-watch.off` or when the state is
    `returning`, `returned` or `failed`. It is not part of the way back: nothing of the return waits for it.
 3. **The return** ends it in step 1 (`usb-watch.off`, then its pid, as the other helpers) and, in step 4 before One

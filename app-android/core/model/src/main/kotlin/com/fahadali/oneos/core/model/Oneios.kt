@@ -56,11 +56,24 @@ object OneiosSystem {
     const val FORMAT = 1
 
     /**
-     * The phones that get the iOS card in Systems and the iOS page's setup steps: the Galaxy S24 Ultra, the
-     * Galaxy A56, and Galaxy Z Fold series (Fold4 SM8475, Fold5 SM8550, Fold6 SM8650, Fold7/Fold8).
+     * The phones that get the iOS card in Systems and the iOS page's setup steps: the Galaxy S24 Ultra; the Galaxy S26
+     * (base) on its three profiles only (SM-S942 m1q SM8850, the docomo SC-51G, the Exynos SM-S942 m1s s5e9965; OneiOS
+     * galaxy-s26 / galaxy-s26-exynos host rows, burugou05-wq/OneOS d8d58e64), which makes iOS 27; the Galaxy S25 Ultra
+     * (SM-S938, pa3q), S25+ (SM-S936, pa2q), S25 (SM-S931, pa1q; all SM8750) and S26 Ultra (SM-S948, m3q, SM8850);
+     * the Galaxy Z Fold series (Fold4 SM8475, Fold5 SM8550, Fold6 SM8650, Fold7/Fold8); and the Galaxy A56 (SM-A566,
+     * a56x, s5e8855; OneiOS issue 73), which makes and starts iOS 16.5 (20F66), not iOS 27 ([OneiosImageChoice.of]). A
+     * phone no profile matches (an SM-S941, an SCG36) is not offered. Only the S24 Ultra path has run through this app
+     * here; every other phone is untested on hardware through it and warned by [gate].
      */
     val PROFILE_IDS: Set<String> = setOf(
         Profiles.ID_S_ULTRA_8650,
+        Profiles.ID_S_ULTRA_8750,
+        Profiles.ID_S_PLUS_8750,
+        Profiles.ID_S_8750,
+        Profiles.ID_S_ULTRA_8850,
+        Profiles.ID_S_8850,
+        Profiles.ID_S_8850_JP,
+        Profiles.ID_S_9965,
         Profiles.ID_A56,
         Profiles.ID_FOLD4,
         Profiles.ID_FOLD5,
@@ -86,6 +99,12 @@ object OneiosSystem {
     const val NOT_THIS_PHONE_ACK = "I understand that iOS 27 (OneiOS) is mainly tested and working on the Galaxy S24 Ultra 5G " +
         "(SM-S928B); on this phone it may be unstable, miss pieces, or not come back to One UI, and that One UI stops while it runs."
 
+    /** The Galaxy S26 (base)'s sentence in the not-this-phone warning, on each of its three profiles. */
+    const val S26_BASE_NOTE = "On the Galaxy S26 this app makes and starts iOS 27 (24A446) with OneiOS's galaxy-s26 / " +
+        "galaxy-s26-exynos host row (1080x2340@120 fallback); another fork reports a session and a return in place on the " +
+        "SC-51G, but this switch, its watchdog hand-off and the return to One UI in place are not verified on a Galaxy S26 " +
+        "here. A return that fails restarts the phone into One UI."
+
     /**
      * What is known of a phone the warning names, by profile id: facts another fork measured on it (OneiOS
      * docs/s26.md). Still a WARN, never a refusal (the owner's 2026-11-16 rule; YMGPwcca/OneOS refuses the S26 Ultra,
@@ -95,6 +114,19 @@ object OneiosSystem {
         Profiles.ID_S_ULTRA_8850 to "On the Galaxy S26 Ultra iOS ran only in another fork's root-only test, never through " +
             "this switch; its watchdog hand-off and the return to One UI in place are not verified there. A return that " +
             "fails restarts the phone into One UI.",
+        Profiles.ID_S_ULTRA_8750 to "On the Galaxy S25 Ultra this app makes and starts iOS 27 (24A446) with OneiOS's " +
+            "galaxy-s25-ultra host row; another fork reports sessions and a return in place on an SM-S938B, but this " +
+            "switch, its watchdog hand-off and the return to One UI in place are not verified on a Galaxy S25 Ultra here. " +
+            "A return that fails restarts the phone into One UI.",
+        Profiles.ID_S_PLUS_8750 to "On the Galaxy S25+ this app makes and starts iOS 27 (24A446) with OneiOS's " +
+            "galaxy-s25-plus host row (1440x3120@120 fallback); this switch, its watchdog hand-off and the return to " +
+            "One UI in place are not verified on a Galaxy S25+ here. A return that fails restarts the phone into One UI.",
+        Profiles.ID_S_8750 to "On the Galaxy S25 this app makes and starts iOS 27 (24A446) with OneiOS's galaxy-s25 " +
+            "host row (1080x2340@120 fallback); this switch, its watchdog hand-off and the return to One UI in place are " +
+            "not verified on a Galaxy S25 here. A return that fails restarts the phone into One UI.",
+        Profiles.ID_S_8850 to S26_BASE_NOTE,
+        Profiles.ID_S_8850_JP to S26_BASE_NOTE,
+        Profiles.ID_S_9965 to S26_BASE_NOTE,
         Profiles.ID_A56 to "On the Galaxy A56 this app makes and starts iOS 16.5 (20F66), not iOS 27. iOS 16.5 reached " +
             "the lock screen there only in another fork (Musicalista/OneiOS-A56), and touch did not work there; this " +
             "app's A56 path has not run on an A56 yet. A return that fails restarts the phone into One UI.",

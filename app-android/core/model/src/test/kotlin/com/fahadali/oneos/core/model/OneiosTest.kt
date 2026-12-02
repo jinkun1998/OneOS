@@ -54,13 +54,13 @@ class OneiosTest {
         assertEquals("runtime/lib/profiles/ios-27.0.1-iPhone18-2.toml", OneiosTool.IPSW_PROFILE)
         assertEquals("runtime/lib/profiles/ios-27.1-fold4.toml", OneiosTool.IPSW_PROFILE_FOLD4)
         assertEquals("runtime/lib/profiles/ios-27.1-iPhone19-4.toml", OneiosTool.IPSW_PROFILE_27_1_DUO)
-        
+
         // Verify S24 Ultra gets IOS_27
         val s24 = Profiles.S_ULTRA_8650
         val s24Choice = OneiosImageChoice.of(s24)
         assertEquals(OneiosImageChoice.IOS_27, s24Choice)
         assertEquals(OneiosTool.IPSW_PROFILE, s24Choice.profile)
-        
+
         // Verify Fold4 gets IOS_27_FOLD4
         val fold4 = Profiles.resolve("SM-F936B", "q4q", "SM8475").profile
         val fold4Choice = OneiosImageChoice.of(fold4)
@@ -69,9 +69,14 @@ class OneiosTest {
     }
 
     @Test
-    fun theGalaxyS24UltraAndTheA56AreOfferedOnlyTheS24UltraIsTested() {
+    fun theS24UltraTheS25sTheS26sTheFoldsAndTheA56AreOfferedOnlyTheS24UltraIsTested() {
+        val offered = setOf(
+            Profiles.ID_S_ULTRA_8650, Profiles.ID_S_ULTRA_8750, Profiles.ID_S_PLUS_8750, Profiles.ID_S_8750, Profiles.ID_S_ULTRA_8850,
+            Profiles.ID_S_8850, Profiles.ID_S_8850_JP, Profiles.ID_S_9965, Profiles.ID_A56,
+            Profiles.ID_FOLD4, Profiles.ID_FOLD5, Profiles.ID_FOLD6, Profiles.ID_FOLD7, Profiles.ID_FOLD8,
+        )
         for (p in Profiles.BUILT_IN) {
-            assertEquals(p.id, p.id in OneiosSystem.PROFILE_IDS, OneiosSystem.offeredOn(p))
+            assertEquals(p.id, p.id in offered, OneiosSystem.offeredOn(p))
             assertEquals(p.id, p.id == Profiles.ID_S_ULTRA_8650, OneiosSystem.testedOn(p))
         }
         assertFalse(OneiosSystem.offeredOn(null))
@@ -81,14 +86,31 @@ class OneiosTest {
         assertTrue(OneiosSystem.offeredOn("SM-S928U1", "e3q", "SM8650"))
         // Galaxy Z Fold4 (SM-F936B, q4q, SM8475)
         assertTrue(OneiosSystem.offeredOn("SM-F936B", "q4q", "SM8475"))
+        // The Galaxy S26 (base), on its three profiles only (burugou05-wq/OneOS d8d58e64): offered, untested here.
+        assertTrue(OneiosSystem.offeredOn("SM-S942B", "m1q", "SM8850"))
+        assertTrue(OneiosSystem.offeredOn("SC-51G", "m1q", "SM8850"))
+        assertTrue(OneiosSystem.offeredOn("SM-S942B", "m1s", "s5e9965"))
+        assertFalse(OneiosSystem.testedOn(Profiles.resolve("SC-51G", "m1q", "SM8850").profile))
+        // No profile, no card: an S26 model or codename this app does not know is not offered (no blanket S26 match).
+        assertFalse(OneiosSystem.offeredOn("SM-S941B", "m1q", "SM8850"))
+        assertFalse(OneiosSystem.offeredOn("SCG36", "m1q", "SM8850"))
+        assertFalse(OneiosSystem.offeredOn("SM-S942B", "m1q_us", "SM8850"))
+        assertFalse(OneiosSystem.offeredOn("SM-S947U", "m2q", "SM8850"))
+        // The S26 Ultra and the S25 family (OneiOS issue 100): offered on their own profiles, untested here.
+        assertTrue(OneiosSystem.offeredOn("SM-S948B", "m3q", "SM8850"))
+        assertTrue(OneiosSystem.offeredOn("SM-S936B", "pa2q", "SM8750"))
+        assertTrue(OneiosSystem.offeredOn("SM-S938B", "pa3q", "SM8750"))
+        assertTrue(OneiosSystem.offeredOn("SM-S931B", "pa1q", "SM8750"))
+        // The S25 Edge has no OneiOS host row: not offered.
+        assertFalse(OneiosSystem.offeredOn("SM-S937B", "psq", "SM8750"))
         // The Galaxy A56 (OneiOS issue 73): offered, with iOS 16.5; untested on an A56.
         assertTrue(OneiosSystem.offeredOn("SM-A566B", "a56x", "s5e8855"))
         assertFalse(OneiosSystem.testedOn(Profiles.resolve("SM-A566B", "a56x", "s5e8855").profile))
         // The same model number on another chip or codename is not that phone.
         assertFalse(OneiosSystem.offeredOn("SM-S928B", "e3s", "s5e9945"))
-        assertFalse(OneiosSystem.offeredOn("SM-S938B", "pa3q", "SM8750"))
+        assertFalse(OneiosSystem.offeredOn("SM-S938B", "pa3q", "SM8650"))
+        assertFalse(OneiosSystem.offeredOn("SM-S936B", "pa2q", "SM8850"))
         assertFalse(OneiosSystem.offeredOn("SM-S921B", "e1q", "SM8650"))
-        assertFalse(OneiosSystem.offeredOn("SM-F976B", "q8q", "SM8850"))
         assertFalse(OneiosSystem.offeredOn("SM-A576B", "a57x", "s5e8865"))
     }
 
@@ -139,7 +161,7 @@ class OneiosTest {
     fun theS26UltraIsWarnedWithWhatIsKnownNotRefused() {
         val r = Profiles.resolve("SM-S948B", "m3q", "SM8850")
         assertEquals(Profiles.ID_S_ULTRA_8850, r.profile?.id)
-        assertFalse(OneiosSystem.offeredOn(r.profile))
+        assertTrue(OneiosSystem.offeredOn(r.profile))
         val g = OneiosSystem.gate(r.profile, ticked = true)
         assertEquals(Level.WARN, g.level)
         assertEquals(OneiosSystem.R_NOT_THIS_PHONE, g.reason)
@@ -177,6 +199,57 @@ class OneiosTest {
         // Another phone: warned as before, without the A56's note.
         assertFalse(OneiosSystem.gate(Profiles.F8U, ticked = true).detail.contains("A56"))
         assertFalse(OneiosSystem.gate(Profiles.S_ULTRA_8650, ticked = false).detail.contains("A56"))
+    }
+
+    /** The Galaxy S26 (base): each of its three profiles is warned with the S26 note, makes iOS 27, and OK once ticked. */
+    @Test
+    fun theGalaxyS26IsOfferedAndWarnedWithItsNote() {
+        for ((ids, label) in listOf(
+            Triple("SM-S942B", "m1q", "SM8850") to "Galaxy S26",
+            Triple("SC-51G", "m1q", "SM8850") to "Galaxy S26 (docomo)",
+            Triple("SM-S942B", "m1s", "s5e9965") to "Galaxy S26 (Exynos)",
+        )) {
+            val p = Profiles.resolve(ids.first, ids.second, ids.third).profile
+            assertTrue("$ids", p != null && p.id in OneiosSystem.PROFILE_IDS)
+            assertEquals(OneiosSystem.S26_BASE_NOTE, OneiosSystem.NOT_THIS_PHONE_NOTES[p!!.id])
+            val g = OneiosSystem.gate(p, ticked = true)
+            assertEquals(Level.WARN, g.level)
+            assertEquals(OneiosSystem.R_NOT_THIS_PHONE, g.reason)
+            assertTrue(g.detail, g.detail.contains("this phone is the $label:"))
+            assertTrue(g.detail, g.detail.endsWith(OneiosSystem.S26_BASE_NOTE))
+            assertEquals(Level.OK, OneiosSystem.gate(p, ticked = false, notThisPhoneTicked = true).level)
+            assertEquals("24A446", OneiosImageChoice.of(p).build)
+            assertFalse(OneiosSystem.takeoverOfferedOn(p))
+        }
+    }
+
+    /**
+     * OneiOS issue 100: the Galaxy S25 Ultra, S25+ and S25 (SM8750) get the card and the iOS page; each is warned with
+     * its own note naming its OneiOS host row until the not-this-phone tick, makes iOS 27, and has no takeover.
+     */
+    @Test
+    fun theGalaxyS25FamilyIsOfferedAndWarnedWithItsNote() {
+        for ((ids, want) in listOf(
+            Triple("SM-S938B", "pa3q", "SM8750") to Pair(Profiles.ID_S_ULTRA_8750, "galaxy-s25-ultra"),
+            Triple("SM-S936B", "pa2q", "SM8750") to Pair(Profiles.ID_S_PLUS_8750, "galaxy-s25-plus host row (1440x3120@120"),
+            Triple("SM-S931B", "pa1q", "SM8750") to Pair(Profiles.ID_S_8750, "galaxy-s25 host row (1080x2340@120"),
+        )) {
+            val p = Profiles.resolve(ids.first, ids.second, ids.third).profile
+            assertEquals("$ids", want.first, p?.id)
+            assertTrue("$ids", OneiosSystem.offeredOn(p))
+            assertFalse("$ids", OneiosSystem.testedOn(p))
+            val note = OneiosSystem.NOT_THIS_PHONE_NOTES.getValue(p!!.id)
+            assertTrue(note, note.contains(want.second))
+            assertTrue(note, note.contains("restarts the phone into One UI"))
+            val g = OneiosSystem.gate(p, ticked = true)
+            assertEquals(Level.WARN, g.level)
+            assertEquals(OneiosSystem.R_NOT_THIS_PHONE, g.reason)
+            assertTrue(g.detail, g.detail.contains("this phone is the ${p.label}:"))
+            assertTrue(g.detail, g.detail.endsWith(note))
+            assertEquals(Level.OK, OneiosSystem.gate(p, ticked = false, notThisPhoneTicked = true).level)
+            assertEquals("24A446", OneiosImageChoice.of(p).build)
+            assertFalse(OneiosSystem.takeoverOfferedOn(p))
+        }
     }
 
     /**

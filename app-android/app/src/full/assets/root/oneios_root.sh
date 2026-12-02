@@ -183,7 +183,7 @@ own() { # <path> <mode>
     { [ -n "$T" ] || chown 0:0 "$1"; } && chmod "$2" "$1"
 }
 boot_id() { cat "$T/proc/sys/kernel/random/boot_id" 2>/dev/null; }
-conf() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
+conf() { sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n 1; }
 find_bb() {
     BB=""
     for c in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
@@ -206,6 +206,18 @@ stage_ok() {
 }
 kind_ok() { case "$1" in runtime|image) ;; *) usage "kind '$1' is not runtime or image" ;; esac; }
 manifest_name() { case "$1" in runtime) echo runtime.json ;; image) echo manifest.json ;; esac; }
+
+# Runs a preflight command, streaming each `CHECKING: ...` line as `@@STEP ...`
+# to the caller right away while returning the full output on stdout for
+# PREFLIGHT REFUSED / PREFLIGHT OK parsing. Zero temp files (safe for read-only status).
+run_preflight() {
+    "$@" 2>&1 | while IFS= read -r _pl; do
+        case "$_pl" in
+            "CHECKING: "*) printf '@@STEP %s\n' "${_pl#CHECKING: }" >&3 ;;
+        esac
+        printf '%s\n' "$_pl"
+    done
+}
 
 do_status() {
     [ $# -eq 0 ] || usage "status"
@@ -290,11 +302,15 @@ do_status() {
     # nothing hashed, an answer in a moment); the switch verb's preflight hashes every file as before.
     if [ -f "$STAGE/oneios_switch.sh" ] && mine "$STAGE/oneios_switch.sh"; then
         if [ -n "$T" ]; then
-            out=$(ONEIOS_CHECK_QUICK=1 ONEIOS_TEST_ROOT="$T" sh "$STAGE/oneios_switch.sh" --check 2>&1)
+            exec 3>&1
+            out=$(run_preflight env ONEIOS_CHECK_QUICK=1 ONEIOS_TEST_ROOT="$T" sh "$STAGE/oneios_switch.sh" --check)
+            exec 3>&-
         else
             find_bb
             if [ -n "$BB" ]; then
-                out=$(ONEIOS_CHECK_QUICK=1 ONEIOS_APP=1 ONEIOS_ACK_EXPERIMENTAL=1 "$BB" nsenter -t 1 -m -- /system/bin/sh "$STAGE/oneios_switch.sh" --check 2>&1 </dev/null)
+                exec 3>&1
+                out=$(run_preflight env ONEIOS_CHECK_QUICK=1 ONEIOS_APP=1 ONEIOS_ACK_EXPERIMENTAL=1 "$BB" nsenter -t 1 -m -- /system/bin/sh "$STAGE/oneios_switch.sh" --check </dev/null)
+                exec 3>&-
             else
                 out="PREFLIGHT REFUSED: no busybox at the root manager's paths"
             fi
@@ -962,7 +978,9 @@ do_finish_kernel() {
     why=$(kc_activate "$out" "$kc" "$bid") || die "$why"
     ic="$STAGE/image.conf"
     {
-        grep -v '^kernel_build_id=\|^kernel_kc_sha256=' "$ic"
+        # awk, never basic-regex grep '\|': Android's toybox grep does not alternate on \|, which left the old
+        # kernel_build_id line above the new one so status kept reading the old kernel (OneiOS issue 86).
+        awk -F= '$1 != "kernel_build_id" && $1 != "kernel_kc_sha256"' "$ic"
         echo "kernel_build_id=$bid"
         echo "kernel_kc_sha256=$kc"
     } > "$ic.new" && own "$ic.new" 0600 && mv -f "$ic.new" "$ic" || die "could not write image.conf"
@@ -987,7 +1005,7 @@ do_restore_kernel() {
     done
     kc=$(awk '$2 == "kernel.kc" { print $1 }' "$prev/image.sha256" 2>/dev/null | head -n 1)
     is_hex64 "$kc" || refuse "the kept set names no kernel.kc: stage the image set again"
-    bid=$(awk -F= '$1 == "kernel_build_id" { print $2 }' "$prev/image.conf" 2>/dev/null | head -n 1)
+    bid=$(awk -F= '$1 == "kernel_build_id" { print $2 }' "$prev/image.conf" 2>/dev/null | tail -n 1)
     case "$bid" in ''|-*|*[!A-Za-z0-9._-]*) bid="unknown" ;; esac
     [ "$(sha "$prev/kernel.kc")" = "$kc" ] || refuse "the kept kernel.kc does not match its list: stage the image set again"
     for f in kernel.kc.hashes manifest.json; do
@@ -1101,7 +1119,9 @@ do_switch() {
     done
     # The preflight first, here, so its refusal is the app's answer: one line,
     # and nothing was changed.
-    out=$(ONEIOS_APP=1 ONEIOS_ACK_EXPERIMENTAL=1 "$BB" nsenter -t 1 -m -- /system/bin/sh "$STAGE/oneios_switch.sh" --check 2>&1 </dev/null)
+    exec 3>&1
+    out=$(run_preflight env ONEIOS_APP=1 ONEIOS_ACK_EXPERIMENTAL=1 "$BB" nsenter -t 1 -m -- /system/bin/sh "$STAGE/oneios_switch.sh" --check </dev/null)
+    exec 3>&-
     why=$(printf '%s\n' "$out" | sed -n 's/^PREFLIGHT REFUSED: //p' | head -n 1 | cut -c1-400)
     [ -z "$why" ] || refuse "$why"
     printf '%s\n' "$out" | grep -q '^PREFLIGHT OK$' || refuse "the preflight gave no answer: $(printf '%s\n' "$out" | tail -n 1 | cut -c1-200)"
