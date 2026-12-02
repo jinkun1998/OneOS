@@ -44,6 +44,7 @@ class OneiosUpdatesTest {
         assertNull(OneiosAppReleases.parse(releaseJson(includeSha = false)))
         assertNull(OneiosAppReleases.parse(releaseJson(body = "no version code here")))
         assertNull(OneiosAppReleases.parse(releaseJson(repo = "other/OneiOS")))
+        assertNotNull(OneiosAppReleases.parse(releaseJson(repo = OneiosReleases.FOLD4_REPO), OneiosReleases.FOLD4_REPO))
     }
 
     @Test

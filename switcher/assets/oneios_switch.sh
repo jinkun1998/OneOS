@@ -1662,6 +1662,11 @@ elif [ "$S24U" = 1 ]; then
             echo "WARNING: Galaxy S25 family (SM8750): using OneiOS's $S25_ROW host row; this switch, the watchdog"
             echo "WARNING: hand-off and the return to One UI in place are not verified on this phone here."
             echo "WARNING: A return that fails restarts the phone into One UI." ;;
+        # The Galaxy Z Fold4 (OneOS Profiles f4).
+        SM-F936*:q4q:SM8475)
+            echo "WARNING: Galaxy Z Fold4 (SM8475): using OneiOS's galaxy-zfold4 host row and iOS 27.2.1 (24B91034,"
+            echo "WARNING: iPhone19,4); this switch, the watchdog hand-off and the return to One UI in place are not"
+            echo "WARNING: verified on Fold4 hardware yet. A return that fails restarts the phone into One UI." ;;
     esac
 fi
 

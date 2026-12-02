@@ -54,7 +54,7 @@ object UpdateCheck {
         running = true
         AppUpdater.markChecking(app, force)
         Thread({
-            val r = runCatching { fetch() }
+            val r = runCatching { fetch(app) }
             val at = System.currentTimeMillis()
             r.onSuccess { (runtime, apk) ->
                 lookedThisRun = true
@@ -76,10 +76,11 @@ object UpdateCheck {
     @Volatile private var lookedThisRun = false
 
     /** The latest release: its runtime version (null: none in it) and its OneOS APK (null: none, or no versionCode in its notes). */
-    private fun fetch(): Pair<String?, OneiosAppRelease?> {
-        val text = get(OneiosReleases.apiUrl(null), 1 shl 20)
-        val runtime = OneiosReleases.parse(text).getOrNull()?.version
-        return runtime to OneiosAppReleases.parse(text)
+    private fun fetch(app: Context): Pair<String?, OneiosAppRelease?> {
+        val repo = OneiosJob.releaseRepo(app)
+        val text = get(OneiosReleases.apiUrl(null, repo), 1 shl 20)
+        val runtime = OneiosReleases.parse(text, repo).getOrNull()?.version
+        return runtime to OneiosAppReleases.parse(text, repo)
     }
 
     /** The SHA-256 in an APK's `.sha256` asset (one `sha256sum` line). */

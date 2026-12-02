@@ -949,7 +949,7 @@ do_finish_kernel() {
         # and the runtime's xnu for it; only for an image set of that build.
         case "$3" in kb-*) ;; *) usage "finish: '$3' is not kb-<BUILD>" ;; esac
         kbd_ok "$3" >/dev/null || usage "finish: '$3' is not kb-<BUILD>"
-        case "$4" in kernel/*/xnu.macho) ;; *) usage "finish: '$4' is not a kernel/<dir>/xnu.macho path" ;; esac
+        case "$4" in kernel/xnu.macho|kernel/*/xnu.macho) ;; *) usage "finish: '$4' is not a kernel/<dir>/xnu.macho path" ;; esac
         is_path "$4" || usage "finish: xnu path '$4'"
         KB_DIR=$3 KB_XNU=$4
     fi

@@ -21,20 +21,20 @@ data class OneiosAppRelease(
 }
 
 object OneiosAppReleases {
-    private const val DOWNLOAD_PREFIX = "https://github.com/${OneiosReleases.REPO}/releases/download/"
     val ASSET = Regex("^OneOS-oneios-([0-9]{1,3}(?:\\.[0-9]{1,4}){1,3})-debug\\.apk$")
     private val CODE = Regex("versionCode \\*\\*([0-9]{1,9})\\*\\*")
 
     /**
      * The OneOS APK in GitHub's release JSON [text], or null when the release has none (a runtime-only release), or
-     * its notes name no versionCode (then nothing is offered: the code is what says newer). Only assets of OneiOS's
+     * its notes name no versionCode (then nothing is offered: the code is what says newer). Only assets of [repo]'s
      * own releases are taken.
      */
-    fun parse(text: String): OneiosAppRelease? = runCatching {
+    fun parse(text: String, repo: String = OneiosReleases.REPO): OneiosAppRelease? = runCatching {
         val root = JsonRead.parse(text) as? Map<*, *> ?: return null
         val tag = (root["tag_name"] as? String)?.takeIf { OneiosReleases.validTag(it) } ?: return null
         val assets = (root["assets"] as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
-        fun url(a: Map<*, *>): String? = (a["browser_download_url"] as? String)?.takeIf { it.startsWith(DOWNLOAD_PREFIX) }
+        val downloadPrefix = "https://github.com/$repo/releases/download/"
+        fun url(a: Map<*, *>): String? = (a["browser_download_url"] as? String)?.takeIf { it.startsWith(downloadPrefix) }
         val apks = assets.filter { a -> (a["name"] as? String)?.let(ASSET::matches) == true }
         val a = apks.singleOrNull() ?: return null
         val name = a["name"] as String

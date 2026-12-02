@@ -298,6 +298,14 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     internal fun phoneProfile(app: Context): PhoneProfile? =
         runCatching { Profiles.resolve(FactProbe(app).collect(RootProbe(app).signals())).profile }.getOrNull()
 
+    /** Release repository for this phone (Fold4 uses the fork release repo when upstream lacks its runtime). */
+    internal fun releaseRepo(app: Context): String =
+        OneiosReleases.repoFor(
+            choiceProfile
+                ?: phoneProfile(app)
+                ?: Profiles.resolve(android.os.Build.MODEL.orEmpty(), android.os.Build.DEVICE.orEmpty(), android.os.Build.SOC_MODEL.orEmpty()).profile,
+        )
+
     /**
      * The image Make iOS image makes on this phone by default (the recommended one): iOS 16.5 (20F66) on the Galaxy
      * A56, iOS 27.0.1 everywhere else. The last [offered] read's when there is one; else from Android's own model,
@@ -491,10 +499,11 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     private fun stageRelease(app: Context, tag: String?, unless: String?): Pair<OneiosRelease, String?> {
         val t = tag?.trim()?.takeIf { it.isNotEmpty() }
         if (t != null && !OneiosReleases.validTag(t)) throw Failed("'$t' is not a release tag")
-        val api = http(OneiosReleases.apiUrl(t), accept = "application/vnd.github+json")
+        val repo = releaseRepo(app)
+        val api = http(OneiosReleases.apiUrl(t, repo), accept = "application/vnd.github+json")
         if (api.first == 404) throw Failed(OneiosReleases.noRelease(t))
         if (api.first != 200) throw Failed("GitHub answered ${api.first} for the release")
-        val release = OneiosReleases.parse(api.second.toString(Charsets.UTF_8)).getOrElse { throw Failed(it.message ?: "no runtime in the release") }
+        val release = OneiosReleases.parse(api.second.toString(Charsets.UTF_8), repo).getOrElse { throw Failed(it.message ?: "no runtime in the release") }
         if (unless != null && release.version == unless) return release to null
         val shaAnswer = http(release.sha256Url)
         if (shaAnswer.first != 200) throw Failed("${release.assetName}.sha256 could not be downloaded (${shaAnswer.first})")
@@ -580,9 +589,10 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     }
 
     private fun checkKernelNow(app: Context): String {
-        val api = http(OneiosReleases.apiUrl(null), accept = "application/vnd.github+json")
+        val repo = releaseRepo(app)
+        val api = http(OneiosReleases.apiUrl(null, repo), accept = "application/vnd.github+json")
         if (api.first != 200) throw Failed("GitHub answered ${api.first} for the latest release")
-        val release = OneiosReleases.parse(api.second.toString(Charsets.UTF_8)).getOrElse { throw Failed(it.message ?: "no runtime in the release") }
+        val release = OneiosReleases.parse(api.second.toString(Charsets.UTF_8), repo).getOrElse { throw Failed(it.message ?: "no runtime in the release") }
         val shaAnswer = http(release.sha256Url)
         if (shaAnswer.first != 200) throw Failed("${release.assetName}.sha256 could not be downloaded (${shaAnswer.first})")
         val sha = OneiosReleases.parseSha256(shaAnswer.second.toString(Charsets.UTF_8), release.assetName)

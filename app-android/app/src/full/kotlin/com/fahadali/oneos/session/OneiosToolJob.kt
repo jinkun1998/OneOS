@@ -335,7 +335,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
             problem("the app's ${OneiosImageChoice.kbDirOf(build)}/ files cannot be read (${e.message}): reinstall OneOS")
             return null
         }
-        return OneiosKernelUpdate(S, kb, kernel!!.path, assets, OneiosImageChoice.kbDirOf(build), profile)
+        return OneiosKernelUpdate(S, kb, kernel!!.path, assets, OneiosImageChoice.kbDirOf(build), profile, OneiosImageChoice.kernelcacheMemberOf(build))
     }
 
     /**

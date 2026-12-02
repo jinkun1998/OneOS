@@ -111,7 +111,7 @@ object OneiosRoot {
 
     /** The pairing files of another Apple build than 24A446 (`kb-24B156`): `kbinput`'s, `kbcache`'s and `finish kernel`'s last word. */
     private val KBDIR = Regex("^kb-[0-9A-Z]{3,20}$")
-    private val XNU = Regex("^kernel/[A-Za-z0-9._-]{1,40}/xnu\\.macho$")
+    private val XNU = Regex("^kernel/(?:[A-Za-z0-9._-]{1,40}/)?xnu\\.macho$")
     private val KINDS = OneiosKind.entries.map { it.word }.toSet()
 
     /** Problems with these arguments for [verb]; empty = the launcher may carry them. */

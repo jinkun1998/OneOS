@@ -42,19 +42,16 @@ object OneiosTool {
      * `profiles/ios-27.2.1-iPhone18,2.toml`; a runtime packs every profile of OneiOS's `profiles/`). Relative to the stage.
      */
     const val IPSW_PROFILE_27_2 = "runtime/lib/profiles/ios-27.2.1-iPhone18-2.toml"
-    const val IPSW_PROFILE_27_1_DUO = "runtime/lib/profiles/ios-27.1-iPhone19-4.toml"
 
     /**
-     * iOS 27.1 (24A94425) for Galaxy Z Fold4 (SM8475): future OneiOS runtime profile.
-     * Requires OneiOS to build kernelcache with SM8475 kexts and Fold4 devicetree.
-     * Uses the same IPSW as the Duo build (iPhone19,4) with Fold4-specific kernel/devicetree.
-     * Relative to the stage when the runtime adds this profile.
+     * iOS 27.2.1 (24B91034) for iPhone19,4 (iPhone Duo / Fold4 host): OneiOS's `profiles/ios-27.2.1-iPhone19,4.toml`
+     * packed as `runtime/lib/profiles/ios-27.2.1-iPhone19-4.toml`.
      */
-    const val IPSW_PROFILE_FOLD4 = "runtime/lib/profiles/ios-27.1-fold4.toml"
+    const val IPSW_PROFILE_27_2_DUO = "runtime/lib/profiles/ios-27.2.1-iPhone19-4.toml"
 
     /**
      * The pairing files' folder of the 24A446 kexts (stage-relative; the app's `assets/kb/`): the tool's defaults for
-     * `kb`. Another Apple build's are in `kb-<BUILD>` ([OneiosImageChoice.kbDirOf]: `kb-24B156`).
+     * `kb`. Another Apple build's are in `kb-<BUILD>` ([OneiosImageChoice.kbDirOf]: `kb-24B156`, `kb-24B91034`).
      */
     const val KB = "kb"
 
@@ -64,6 +61,7 @@ object OneiosTool {
     /** The profile's kernelcache member: its role (`fetch`'s `only`) and its file name in `indir`. */
     const val KERNELCACHE_ROLE = "kernelcache"
     const val KERNELCACHE_MEMBER = "kernelcache.release.v54"
+    const val KERNELCACHE_MEMBER_V6X = "kernelcache.release.v6x-pandia"
 
     /**
      * The kernel update's download (docs/oneios.md, "Kernel updates"): only Apple's kernelcache member of the
@@ -84,8 +82,8 @@ object OneiosTool {
      * `sha256`), into the work folder: root's `kbcache` moves it into `kb/` (or `kb-<BUILD>/`) once its SHA-256 is
      * the pin of the app's `kb.json` of that build.
      */
-    fun kernelcacheDecodeRequest(stage: String): Pair<String, Map<String, Any?>> = Cmd.IM4P to mapOf(
-        "in" to "$stage/$KERNEL_WORK/inputs/$KERNELCACHE_MEMBER",
+    fun kernelcacheDecodeRequest(stage: String, member: String = KERNELCACHE_MEMBER): Pair<String, Map<String, Any?>> = Cmd.IM4P to mapOf(
+        "in" to "$stage/$KERNEL_WORK/inputs/$member",
         "out" to "$stage/$KERNEL_WORK/kernelcache.macho",
     )
 
@@ -350,6 +348,7 @@ data class OneiosImageChoice(
     val build: String,
     val downloadBytes: Long,
     val roomBytes: Long,
+    val kernelcacheMember: String = OneiosTool.KERNELCACHE_MEMBER,
 ) {
     /** The Apple build whose kexts this set's kernel.kc is prelinked with ([kernelBuildOf]): 24A446 for the A56's 20F66. */
     val kernelBuild: String get() = kernelBuildOf(build)
@@ -396,18 +395,15 @@ data class OneiosImageChoice(
             OneiosTool.IPSW_PROFILE_27_2, "27.2.1", "24B156", 11_718_249_424L, 36L shl 30,
         )
 
-        val IOS_27_1_DUO = OneiosImageChoice(
-            OneiosTool.IPSW_PROFILE_27_1_DUO, "27.1", "24A94425", 10_800_000_000L, 36L shl 30,
-        )
-
         /**
-         * iOS 27 for Galaxy Z Fold4 (SM8475): future OneiOS runtime profile.
-         * Requires OneiOS to build kernelcache with SM8475 kexts and Fold4 devicetree.
-         * Offered only when the runtime provides ios-27.1-fold4.toml.
-         * Untested on Fold4: will be marked "new: not booted yet" until a phone boot passes.
+         * iOS 27.2.1 (24B91034) for Galaxy Z Fold4 (SM8475) / iPhone19,4 (iPhone Duo, V68AP): OneiOS's
+         * `profiles/ios-27.2.1-iPhone19,4.toml`, packed in the runtime as `lib/profiles/ios-27.2.1-iPhone19-4.toml`.
+         * Its 13 members are 11,987,224,829 bytes (11.16 GiB), `need_gib` is 32, plus 4 GiB headroom = 36 GiB.
+         * Untested on Fold4: marked "new: not booted yet (Fold4)" until a phone boot passes.
          */
-        val IOS_27_FOLD4 = OneiosImageChoice(
-            OneiosTool.IPSW_PROFILE_FOLD4, "27.1", "24A94425-fold4", 10_800_000_000L, 36L shl 30,
+        val IOS_27_2_DUO = OneiosImageChoice(
+            OneiosTool.IPSW_PROFILE_27_2_DUO, "27.2.1", "24B91034", 11_987_224_829L, 36L shl 30,
+            kernelcacheMember = OneiosTool.KERNELCACHE_MEMBER_V6X,
         )
 
         /**
@@ -425,24 +421,24 @@ data class OneiosImageChoice(
          * line in the confirm. Moves out once a phone boot of it passes (then the order and the notes change; nothing
          * else blocks it).
          */
-        val NOT_BOOTED: Set<String> = setOf(IOS_27_2.build, IOS_27_FOLD4.build)
+        val NOT_BOOTED: Set<String> = setOf(IOS_27_2.build, IOS_27_2_DUO.build)
 
         /** What the list says of each build beside its name ([label]): 27.0.1 stays the tested one until 27.2.1 boots. */
         val NOTES: Map<String, String> = mapOf(
             IOS_27.build to "tested",
             IOS_27_2.build to "new: not booted yet",
-            IOS_27_FOLD4.build to "new: not booted yet (Fold4)",
+            IOS_27_2_DUO.build to "new: not booted yet (Fold4)",
         )
 
         /** The iOS 27 builds of iPhone18,2 a set can be made of, the recommended (tested) one first. */
-        val IOS_27_BUILDS: List<OneiosImageChoice> = listOf(IOS_27, IOS_27_1_DUO, IOS_27_2)
+        val IOS_27_BUILDS: List<OneiosImageChoice> = listOf(IOS_27, IOS_27_2)
 
-        /** The iOS 27 build for Galaxy Z Fold4 (SM8475), separate from iPhone18,2 builds. */
-        val IOS_27_FOLD4_BUILDS: List<OneiosImageChoice> = listOf(IOS_27_FOLD4)
+        /** The iOS 27.2.1 build for Galaxy Z Fold4 (SM8475) / iPhone19,4. */
+        val IOS_27_FOLD4_BUILDS: List<OneiosImageChoice> = listOf(IOS_27_2_DUO)
 
         /**
          * What Make iOS image offers on a phone, the recommended one first: the Galaxy A56 only iOS 16.5;
-         * Galaxy Z Fold4 (SM8475) iOS 27 for Fold4 when runtime supports it; every other phone iOS 27.0.1 (24A446),
+         * Galaxy Z Fold4 (SM8475) iOS 27.2.1 (24B91034, iPhone19,4); every other phone iOS 27.0.1 (24A446),
          * tested, then iOS 27.2.1 (24B156), not booted yet.
          */
         fun choicesOf(profile: PhoneProfile?): List<OneiosImageChoice> =
@@ -450,7 +446,7 @@ data class OneiosImageChoice(
             else if (profile?.id == Profiles.ID_FOLD4) IOS_27_FOLD4_BUILDS
             else IOS_27_BUILDS
 
-        /** The phone's recommended choice ([choicesOf]'s first): iOS 16.5 on the A56, iOS 27.0.1 everywhere else, as before. */
+        /** The phone's recommended choice ([choicesOf]'s first): iOS 16.5 on the A56, iOS 27.2.1 (24B91034) on Fold4, iOS 27.0.1 everywhere else. */
         fun of(profile: PhoneProfile?): OneiosImageChoice = choicesOf(profile).first()
 
         /** The phone's choice of [build] (the user's pick); the recommended one when it offers no such build. */
@@ -469,17 +465,20 @@ data class OneiosImageChoice(
 
         /**
          * The stage's pairing-files folder of a kernel build, and the app's assets folder of the same name: `kb` for
-         * 24A446 (as always), `kb-<BUILD>` for another one (`kb-24B156`; root's `kbinput`, `kbcache` and `finish
+         * 24A446 (as always), `kb-<BUILD>` for another one (`kb-24B156`, `kb-24B91034`; root's `kbinput`, `kbcache` and `finish
          * kernel` take it as their last word). A word that is not a build is refused (IllegalArgumentException).
          */
         fun kbDirOf(kernelBuild: String): String =
             if (kernelBuild == IOS_27.build) OneiosTool.KB else { require(BUILD.matches(kernelBuild)) { "'$kernelBuild' is not a build" }; "kb-$kernelBuild" }
 
         /** The stage-relative IPSW profile whose kernelcache member a kernel build's Update the kernel fetches; null when the app knows none. */
-        fun ipswProfileOf(kernelBuild: String): String? = IOS_27_BUILDS.firstOrNull { it.build == kernelBuild }?.profile
+        fun ipswProfileOf(kernelBuild: String): String? = (IOS_27_BUILDS + IOS_27_FOLD4_BUILDS).firstOrNull { it.build == kernelBuild }?.profile
 
-        /** The choice that makes [build] ("iOS 27.2.1 (24B156)" for 24B156); null for a build the app does not make. */
-        fun ofBuild(build: String?): OneiosImageChoice? = (IOS_27_BUILDS + IOS_16_5_A56).firstOrNull { it.build == build }
+        /** The IPSW kernelcache member name for [kernelBuild] (`kernelcache.release.v6x-pandia` for 24B91034, `kernelcache.release.v54` otherwise). */
+        fun kernelcacheMemberOf(kernelBuild: String): String = ofBuild(kernelBuild)?.kernelcacheMember ?: OneiosTool.KERNELCACHE_MEMBER
+
+        /** The choice that makes [build] ("iOS 27.2.1 (24B156)" for 24B156, "iOS 27.2.1 (24B91034)" for 24B91034); null for a build the app does not make. */
+        fun ofBuild(build: String?): OneiosImageChoice? = (IOS_27_BUILDS + IOS_27_FOLD4_BUILDS + IOS_16_5_A56).firstOrNull { it.build == build }
     }
 }
 

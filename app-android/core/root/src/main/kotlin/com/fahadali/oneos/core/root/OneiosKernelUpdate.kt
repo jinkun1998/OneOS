@@ -42,6 +42,8 @@ class OneiosKernelUpdate(
     private val kbDir: String = OneiosTool.KB,
     /** The IPSW profile whose kernelcache member step 2 fetches ([OneiosImageChoice.ipswProfileOf] of [kb]'s build). */
     private val ipswProfile: String = OneiosTool.IPSW_PROFILE,
+    /** The IPSW kernelcache member name step 2 decodes ([OneiosImageChoice.kernelcacheMemberOf] of [kb]'s build). */
+    private val kernelcacheMember: String = OneiosTool.KERNELCACHE_MEMBER,
 ) {
     /** The Apple build this update pairs: the staged set's kernel build. */
     val build: String get() = kb.build
@@ -122,7 +124,7 @@ class OneiosKernelUpdate(
         io.done("The pairing files are on this phone (${kb.names.size}, each the pinned one).")
 
         // 2. Apple's kernelcache: the cached one, or fetched from Apple and decoded on this phone.
-        val cached = when (val k = kernelcache(stage, kb, cachedSha256, { cmd, keys -> io.tool(cmd, keys) }, { verb, args -> io.root(verb, args) }, { io.stopped }, io::phase, ipswProfile, kbDir)) {
+        val cached = when (val k = kernelcache(stage, kb, cachedSha256, { cmd, keys -> io.tool(cmd, keys) }, { verb, args -> io.root(verb, args) }, { io.stopped }, io::phase, ipswProfile, kbDir, kernelcacheMember)) {
             Kernelcache.Cached -> {
                 io.done("Apple's kernelcache is already on this phone (the pinned one): not downloaded again.")
                 true
@@ -168,8 +170,15 @@ class OneiosKernelUpdate(
 
     companion object {
         /** The tool's requests of a run, in order, when the kernelcache is (`cached`) or is not on the phone yet. */
-        fun toolRequests(stage: String, xnuPath: String, cached: Boolean, kbDir: String = OneiosTool.KB, ipswProfile: String = OneiosTool.IPSW_PROFILE): List<Pair<String, Map<String, Any?>>> =
-            (if (cached) emptyList() else listOf(OneiosTool.kernelcacheFetchRequest(stage, ipswProfile), OneiosTool.kernelcacheDecodeRequest(stage))) +
+        fun toolRequests(
+            stage: String,
+            xnuPath: String,
+            cached: Boolean,
+            kbDir: String = OneiosTool.KB,
+            ipswProfile: String = OneiosTool.IPSW_PROFILE,
+            kernelcacheMember: String = OneiosTool.KERNELCACHE_MEMBER,
+        ): List<Pair<String, Map<String, Any?>>> =
+            (if (cached) emptyList() else listOf(OneiosTool.kernelcacheFetchRequest(stage, ipswProfile), OneiosTool.kernelcacheDecodeRequest(stage, kernelcacheMember))) +
                 OneiosTool.prelinkRequest(xnuPath, stage, kbDir)
 
         /**
@@ -192,6 +201,8 @@ class OneiosKernelUpdate(
             ipswProfile: String = OneiosTool.IPSW_PROFILE,
             /** Where root's `kbcache` keeps it: `kb`, or `kb-<BUILD>`. */
             kbDir: String = OneiosTool.KB,
+            /** The IPSW kernelcache member name passed to `im4p` decode. */
+            kernelcacheMember: String = OneiosTool.KERNELCACHE_MEMBER,
         ): Kernelcache {
             val pin = kb.kernelcacheSha256.lowercase()
             if (cachedSha256?.lowercase() == pin) {
@@ -213,7 +224,7 @@ class OneiosKernelUpdate(
 
             if (stopped()) return cancelled(OneiosTool.Cmd.IM4P)
             phase(Phase.DECODE)
-            val (decodeCmd, decodeKeys) = OneiosTool.kernelcacheDecodeRequest(stage)
+            val (decodeCmd, decodeKeys) = OneiosTool.kernelcacheDecodeRequest(stage, kernelcacheMember)
             val decoded = tool(decodeCmd, decodeKeys)
             if (decoded.end != OneiosToolFlow.End.OK) return ended(decodeCmd, decoded)
             val got = (decoded.result?.get("sha256") as? String)?.lowercase()

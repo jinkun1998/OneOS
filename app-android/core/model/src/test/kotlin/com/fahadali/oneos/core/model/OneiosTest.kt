@@ -50,10 +50,9 @@ class OneiosTest {
 
     @Test
     fun verifyConstants() {
-        // Verify IPSW_PROFILE constant
+        // Verify IPSW_PROFILE constants
         assertEquals("runtime/lib/profiles/ios-27.0.1-iPhone18-2.toml", OneiosTool.IPSW_PROFILE)
-        assertEquals("runtime/lib/profiles/ios-27.1-fold4.toml", OneiosTool.IPSW_PROFILE_FOLD4)
-        assertEquals("runtime/lib/profiles/ios-27.1-iPhone19-4.toml", OneiosTool.IPSW_PROFILE_27_1_DUO)
+        assertEquals("runtime/lib/profiles/ios-27.2.1-iPhone19-4.toml", OneiosTool.IPSW_PROFILE_27_2_DUO)
 
         // Verify S24 Ultra gets IOS_27
         val s24 = Profiles.S_ULTRA_8650
@@ -61,11 +60,13 @@ class OneiosTest {
         assertEquals(OneiosImageChoice.IOS_27, s24Choice)
         assertEquals(OneiosTool.IPSW_PROFILE, s24Choice.profile)
 
-        // Verify Fold4 gets IOS_27_FOLD4
+        // Verify Fold4 gets IOS_27_2_DUO (24B91034, iPhone19,4)
         val fold4 = Profiles.resolve("SM-F936B", "q4q", "SM8475").profile
         val fold4Choice = OneiosImageChoice.of(fold4)
-        assertEquals(OneiosImageChoice.IOS_27_FOLD4, fold4Choice)
-        assertEquals(OneiosTool.IPSW_PROFILE_FOLD4, fold4Choice.profile)
+        assertEquals(OneiosImageChoice.IOS_27_2_DUO, fold4Choice)
+        assertEquals(OneiosTool.IPSW_PROFILE_27_2_DUO, fold4Choice.profile)
+        assertEquals(OneiosReleases.FOLD4_REPO, OneiosReleases.repoFor(fold4))
+        assertEquals(OneiosReleases.REPO, OneiosReleases.repoFor(s24))
     }
 
     @Test
@@ -268,13 +269,14 @@ class OneiosTest {
             assertEquals(p?.id, OneiosImageChoice.IOS_27, c)
             assertFalse(p?.id, c.needsKernelcache)
         }
-        // Fold4 gets its own profile when runtime supports it (iOS 27.1 Duo based)
+        // Fold4 gets iOS 27.2.1 (24B91034, iPhone19,4)
         val fold4 = Profiles.resolve("SM-F936B", "q4q", "SM8475").profile
         val fold4Choice = OneiosImageChoice.of(fold4)
-        assertEquals(OneiosImageChoice.IOS_27_FOLD4, fold4Choice)
-        assertEquals(OneiosTool.IPSW_PROFILE_FOLD4, fold4Choice.profile)
-        assertEquals("27.1", fold4Choice.version)
-        assertEquals("24A94425-fold4", fold4Choice.build)
+        assertEquals(OneiosImageChoice.IOS_27_2_DUO, fold4Choice)
+        assertEquals(OneiosTool.IPSW_PROFILE_27_2_DUO, fold4Choice.profile)
+        assertEquals("27.2.1", fold4Choice.version)
+        assertEquals("24B91034", fold4Choice.build)
+        assertEquals(OneiosTool.KERNELCACHE_MEMBER_V6X, fold4Choice.kernelcacheMember)
         assertEquals(
             OneiosImageChoice(OneiosTool.IPSW_PROFILE, "27.0.1", "24A446", OneiosTool.MAKE_IMAGE_DOWNLOAD_BYTES, OneiosTool.MAKE_IMAGE_ROOM_BYTES),
             OneiosImageChoice.IOS_27,
@@ -687,6 +689,13 @@ class OneiosTest {
         assertEquals(1234L, r.assetBytes)
         assertEquals("https://github.com/akshaynexus/OneiOS/releases/download/v0.1.0/$name", r.assetUrl)
         assertEquals("https://github.com/akshaynexus/OneiOS/releases/download/v0.1.0/$name.sha256", r.sha256Url)
+        val fName = "oneios-runtime-0.1.56-fold4-arm64.tar.zst"
+        val rf = OneiosReleases.parse(
+            release(fName to 2345L, "$fName.sha256" to 108L, tag = "v0.1.56-fold4", host = "https://github.com/jinkun1998/OneiOS"),
+            OneiosReleases.FOLD4_REPO,
+        ).getOrThrow()
+        assertEquals("0.1.56-fold4", rf.version)
+        assertEquals("https://github.com/jinkun1998/OneiOS/releases/download/v0.1.56-fold4/$fName", rf.assetUrl)
     }
 
     @Test
@@ -710,6 +719,8 @@ class OneiosTest {
         assertEquals("https://api.github.com/repos/akshaynexus/OneiOS/releases/latest", OneiosReleases.apiUrl(null))
         assertEquals(OneiosReleases.LATEST_API, OneiosReleases.apiUrl("  "))
         assertEquals("https://api.github.com/repos/akshaynexus/OneiOS/releases/tags/v0.1.0", OneiosReleases.apiUrl("v0.1.0"))
+        assertEquals("https://api.github.com/repos/jinkun1998/OneiOS/releases/latest", OneiosReleases.apiUrl(null, OneiosReleases.FOLD4_REPO))
+        assertEquals("https://api.github.com/repos/jinkun1998/OneiOS/releases/tags/v0.1.56-fold4", OneiosReleases.apiUrl("v0.1.56-fold4", OneiosReleases.FOLD4_REPO))
         for (bad in listOf("../x", "a/b", "a b", "v1?x=1", "-v1")) {
             assertTrue(bad, runCatching { OneiosReleases.apiUrl(bad) }.isFailure)
         }
@@ -828,32 +839,31 @@ class OneiosTest {
     /**
      * Make iOS image offers both iOS 27 builds on every phone but the A56 and Fold4 (OneOS, 2026-11-25):
      * iOS 27.0.1 (24A446), tested, first and the default; iOS 27.2.1 (24B156), not booted yet, second;
-     * iOS 27.1 (24A94425), not booted yet, third; each with the download and room its
-     * profile gives. The A56 makes only iOS 16.5. Fold4 gets its own iOS 27 profile when runtime supports it.
-     * The pick is what make-image builds.
+     * each with the download and room its profile gives. The A56 makes only iOS 16.5.
+     * Fold4 makes iOS 27.2.1 (24B91034, iPhone19,4). The pick is what make-image builds.
      */
     @Test
     fun everyIos27PhoneOffersBothBuildsTheTestedOneFirst() {
         for (p in Profiles.BUILT_IN.filter { it.id != Profiles.ID_A56 && it.id != Profiles.ID_FOLD4 } + listOf(null)) {
-            assertEquals(p?.id, listOf(OneiosImageChoice.IOS_27, OneiosImageChoice.IOS_27_1_DUO, OneiosImageChoice.IOS_27_2), OneiosImageChoice.choicesOf(p))
+            assertEquals(p?.id, listOf(OneiosImageChoice.IOS_27, OneiosImageChoice.IOS_27_2), OneiosImageChoice.choicesOf(p))
             assertEquals(p?.id, OneiosImageChoice.IOS_27, OneiosImageChoice.of(p))
             assertEquals(p?.id, OneiosImageChoice.IOS_27_2, OneiosImageChoice.of(p, "24B156"))
             assertEquals(p?.id, OneiosImageChoice.IOS_27, OneiosImageChoice.of(p, null))
             assertEquals(p?.id, OneiosImageChoice.IOS_27, OneiosImageChoice.of(p, "20F66"))
         }
-        // Fold4 gets its own build list
+        // Fold4 gets its own build list (iOS 27.2.1 24B91034)
         val fold4 = Profiles.resolve("SM-F936B", "q4q", "SM8475").profile
         assertEquals(OneiosImageChoice.IOS_27_FOLD4_BUILDS, OneiosImageChoice.choicesOf(fold4))
-        assertEquals(OneiosImageChoice.IOS_27_FOLD4, OneiosImageChoice.of(fold4))
+        assertEquals(OneiosImageChoice.IOS_27_2_DUO, OneiosImageChoice.of(fold4))
+        assertEquals(OneiosImageChoice.IOS_27_2_DUO, OneiosImageChoice.of(fold4, "24B91034"))
         val a56 = Profiles.resolve("SM-A566B", "a56x", "s5e8855").profile
         assertEquals(listOf(OneiosImageChoice.IOS_16_5_A56), OneiosImageChoice.choicesOf(a56))
         assertEquals(OneiosImageChoice.IOS_16_5_A56, OneiosImageChoice.of(a56, "24B156"))
         assertEquals("iOS 27.0.1 (24A446), tested", OneiosImageChoice.IOS_27.label)
-        assertEquals("iOS 27.1 (24A94425)", OneiosImageChoice.IOS_27_1_DUO.label)
         assertEquals("iOS 27.2.1 (24B156), new: not booted yet", OneiosImageChoice.IOS_27_2.label)
         assertEquals("iOS 16.5 (20F66)", OneiosImageChoice.IOS_16_5_A56.label)
-        assertEquals("iOS 27.1 (24A94425-fold4), new: not booted yet (Fold4)", OneiosImageChoice.IOS_27_FOLD4.label)
-        assertEquals(setOf("24B156", "24A94425-fold4"), OneiosImageChoice.NOT_BOOTED)
+        assertEquals("iOS 27.2.1 (24B91034), new: not booted yet (Fold4)", OneiosImageChoice.IOS_27_2_DUO.label)
+        assertEquals(setOf("24B156", "24B91034"), OneiosImageChoice.NOT_BOOTED)
         val r = OneiosImageChoice.IOS_27_2
         assertEquals("runtime/lib/profiles/ios-27.2.1-iPhone18-2.toml", r.profile)
         assertEquals("27.2.1" to "24B156", r.version to r.build)
@@ -866,28 +876,38 @@ class OneiosTest {
         assertFalse(r.usesDefaultKernel)
         assertTrue(OneiosImageChoice.IOS_27.usesDefaultKernel)
         assertTrue(OneiosImageChoice.IOS_16_5_A56.usesDefaultKernel)
+        assertFalse(OneiosImageChoice.IOS_27_2_DUO.usesDefaultKernel)
     }
 
     /**
      * The pairing files by build: `kb` for 24A446 (and the A56's 20F66, whose kernel.kc has the 24A446 kexts), as
-     * before; `kb-24B156` for iOS 27.2.1, and the 27.2.1 profile's kernelcache for its Update the kernel.
+     * before; `kb-24B156` for iOS 27.2.1 (iPhone18,2), `kb-24B91034` for iOS 27.2.1 (iPhone19,4 / Fold4), and the
+     * matching profile & kernelcache member for Update the kernel.
      */
     @Test
     fun theKbAndTheKernelcacheFollowTheBuild() {
         assertEquals("kb", OneiosImageChoice.kbDirOf("24A446"))
         assertEquals("kb-24B156", OneiosImageChoice.kbDirOf("24B156"))
+        assertEquals("kb-24B91034", OneiosImageChoice.kbDirOf("24B91034"))
         assertTrue(runCatching { OneiosImageChoice.kbDirOf("../x") }.isFailure)
         assertEquals("kb", OneiosImageChoice.IOS_27.kb)
         assertEquals("kb", OneiosImageChoice.IOS_16_5_A56.kb)
         assertEquals("kb-24B156", OneiosImageChoice.IOS_27_2.kb)
+        assertEquals("kb-24B91034", OneiosImageChoice.IOS_27_2_DUO.kb)
         assertEquals("24B156", OneiosImageChoice.kernelBuildOf("24B156"))
+        assertEquals("24B91034", OneiosImageChoice.kernelBuildOf("24B91034"))
         assertEquals(OneiosTool.IPSW_PROFILE, OneiosImageChoice.ipswProfileOf("24A446"))
         assertEquals("runtime/lib/profiles/ios-27.2.1-iPhone18-2.toml", OneiosImageChoice.ipswProfileOf("24B156"))
+        assertEquals("runtime/lib/profiles/ios-27.2.1-iPhone19-4.toml", OneiosImageChoice.ipswProfileOf("24B91034"))
+        assertEquals(OneiosImageChoice.IOS_27_2_DUO, OneiosImageChoice.ofBuild("24B91034"))
+        assertEquals(OneiosTool.KERNELCACHE_MEMBER_V6X, OneiosImageChoice.kernelcacheMemberOf("24B91034"))
+        assertEquals(OneiosTool.KERNELCACHE_MEMBER, OneiosImageChoice.kernelcacheMemberOf("24B156"))
         assertNull(OneiosImageChoice.ipswProfileOf("20F66"))
         val s = OneiosSystem.STAGE
         // 24A446: byte for byte the requests of before.
         assertEquals(OneiosTool.prelinkRequest("kernel/xnu.macho", s), OneiosTool.prelinkRequest("kernel/xnu.macho", s, "kb"))
         assertEquals(OneiosTool.kernelcacheFetchRequest(s), OneiosTool.kernelcacheFetchRequest(s, OneiosTool.IPSW_PROFILE))
+        assertEquals(OneiosTool.kernelcacheDecodeRequest(s), OneiosTool.kernelcacheDecodeRequest(s, OneiosTool.KERNELCACHE_MEMBER))
         // 24B156: its own kernel, kb-24B156 and the 27.2.1 profile.
         val (cmd, keys) = OneiosTool.prelinkRequest("kernel/24B156/xnu.macho", s, "kb-24B156")
         assertEquals("prelink", cmd)
@@ -901,6 +921,8 @@ class OneiosTest {
         assertEquals("$s/kb-24B156/match", keys["xnuprelink"])
         assertEquals("$s/make-kernel/out", keys["out"])
         assertEquals("$s/runtime/lib/profiles/ios-27.2.1-iPhone18-2.toml", OneiosTool.kernelcacheFetchRequest(s, OneiosImageChoice.ipswProfileOf("24B156")!!).second["profile"])
+        assertEquals("$s/runtime/lib/profiles/ios-27.2.1-iPhone19-4.toml", OneiosTool.kernelcacheFetchRequest(s, OneiosImageChoice.ipswProfileOf("24B91034")!!).second["profile"])
+        assertEquals("$s/make-kernel/inputs/kernelcache.release.v6x-pandia", OneiosTool.kernelcacheDecodeRequest(s, OneiosImageChoice.kernelcacheMemberOf("24B91034")).second["in"])
     }
 
     /**
