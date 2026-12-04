@@ -191,6 +191,9 @@ class SystemsFragment : Fragment() {
     private val io = Executors.newSingleThreadExecutor()
     private val subs = mutableListOf<() -> Unit>()
     private var profile: PhoneProfile? = null
+
+    /** This phone's facts (the model and SoC the de-centralized device list matches on), beside [profile]. */
+    private var facts: com.fahadali.oneos.core.model.DeviceFacts? = null
     private var profileRead = false
     private var lastKey: List<Any?>? = null
     private var snapHelper: androidx.recyclerview.widget.PagerSnapHelper? = null
@@ -215,6 +218,9 @@ class SystemsFragment : Fragment() {
         lastKey = null
         viewportKey = null
         carousel.viewTreeObserver.addOnGlobalLayoutListener {
+            // 0.5.55: a layout pass can still arrive after the fragment left its activity (Tab S9 FE e26bc3ba:
+            // "Fragment SystemsFragment not attached to a context" from resources below).
+            if (!isAdded) return@addOnGlobalLayoutListener
             // Fold/unfold can change ancestor clipping or insets without changing
             // RecyclerView's own bounds in the same frame.
             val key = listOf(carousel.width, carousel.height, visibleCardHeight(carousel),
@@ -255,7 +261,10 @@ class SystemsFragment : Fragment() {
         })
 
         // This phone: from the last check when there is one, else read now (no root), as the OS image page does.
-        StageCheck.state.result?.facts?.let { f -> Profiles.resolve(f).profile }?.let {
+        StageCheck.state.result?.facts?.let { f ->
+            facts = f
+            Profiles.resolve(f).profile
+        }?.let {
             profile = it
             profileRead = true
         }
@@ -265,6 +274,7 @@ class SystemsFragment : Fragment() {
                 val f = runCatching { FactProbe(app).collect(RootProbe(app).signals()) }.getOrNull()
                 val p = f?.let { Profiles.resolve(it).profile }
                 activity?.runOnUiThread {
+                    facts = f
                     profile = p
                     profileRead = true
                     redraw(force = true)
@@ -295,6 +305,8 @@ class SystemsFragment : Fragment() {
         subs += StageCheck.observe { if (!it.busy) context?.let(Readiness::tick); redraw() }
         subs += com.fahadali.oneos.session.AppUpdater.observe { updateLine() }
         subs += com.fahadali.oneos.session.UpdateCheck.observe { updateLine() }
+        // The fetched devices.json can offer this phone between two checks (OneiosDevices): redraw the iOS card.
+        subs += com.fahadali.oneos.session.OneiosDevices.observe { redraw() }
         subs += com.fahadali.oneos.session.OneiosJob.observe { updateLine() }
         subs += com.fahadali.oneos.session.OneiosToolJob.observe { updateLine() }
         subs += PrepareJob.observe { redraw() }
@@ -505,7 +517,9 @@ class SystemsFragment : Fragment() {
                 ?: rememberedImage?.takeIf { it.family == family && it.id != except && it.id == setUpId }
                 ?: available.firstOrNull { it.family == family && it.id != except } ?: fallback
         val color = image(com.fahadali.oneos.core.model.SystemFamily.COLOROS, Images.FIND_N6)
-        val pixel = image(com.fahadali.oneos.core.model.SystemFamily.PIXEL, Images.PIXEL_YOGI)
+        // 0.5.56: Evolution X is in the Pixel family (its data) but has a card of its own, so the Pixel card leaves it out.
+        val pixel = image(com.fahadali.oneos.core.model.SystemFamily.PIXEL, Images.PIXEL_YOGI, except = Images.ID_EVOX_GARNET)
+        val evox = Images.EVOX_GARNET
         val infinity = image(com.fahadali.oneos.core.model.SystemFamily.INFINITYX, Images.INFINITYX)
         val hyper = image(com.fahadali.oneos.core.model.SystemFamily.HYPEROS, Images.HYPEROS_LHASA, except = Images.ID_HYPEROS_HONGKONG)
         val hyperGlobal = Images.HYPEROS_HONGKONG
@@ -531,16 +545,26 @@ class SystemsFragment : Fragment() {
             CatalogEntry(pixelOs.name, pixelOs, R.drawable.os_pixelos, true).takeIf { available.any { it.id == pixelOs.id } },
             // One UI 8.5 (Fold6 port) on phones that offer it (Galaxy Z Fold4).
             CatalogEntry(oneui85.name, oneui85, R.drawable.os_oneui85, true).takeIf { available.any { it.id == oneui85.id } },
-            // One UI 9.5 (0.5.22, untested) only on the phones that offer it.
+            // Evolution X 17 (0.5.56, testing) with its own card and artwork, only on the phones that offer it.
+            CatalogEntry(evox.name, evox, R.drawable.os_evox, true).takeIf { available.any { it.id == evox.id } },
+            // One UI 9.5 (0.5.22, untested) only on the phones on One UI 9 that offer it.
             CatalogEntry(oneui.name, oneui, R.drawable.os_oneui, true).takeIf { available.any { it.id == oneui.id } },
             CatalogEntry(infinity.name, infinity, R.drawable.os_infinity, available.any { it.id == infinity.id }),
             CatalogEntry(hyper.name, hyper, R.drawable.os_hyperos, available.any { it.id == hyper.id }),
             CatalogEntry(color.name, color, R.drawable.os_coloros, available.any { it.id == color.id }),
             CatalogEntry(nothing.name, nothing, R.drawable.os_nothing, available.any { it.id == nothing.id }),
             CatalogEntry(pixel.name, pixel, R.drawable.os_pixel, available.any { it.id == pixel.id }),
-            // Its own kind of system (docs/oneios.md): no image of the table, shown only on its phone, last.
+            // Its own kind of system (docs/oneios.md): no image of the table, shown only on its phone, last. Offered
+            // by the built-in profiles, or by a matching host row of the resolved devices.json (OneiosDevices).
             CatalogEntry(com.fahadali.oneos.core.model.OneiosSystem.NAME, null, R.drawable.os_oneios, true, own = true)
-                .takeIf { com.fahadali.oneos.core.model.OneiosSystem.offeredOn(p) },
+                .takeIf {
+                    com.fahadali.oneos.core.model.OneiosSystem.offeredOn(
+                        p,
+                        com.fahadali.oneos.session.OneiosDevices.state.devices,
+                        facts?.model.orEmpty(),
+                        facts?.socProps?.model.orEmpty(),
+                    )
+                },
         )
 
 
