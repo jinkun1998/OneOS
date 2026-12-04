@@ -1537,11 +1537,11 @@ case "$MODE" in
         # far as starting xnuhost (60 s), xnuhost ended, a return was asked
         # ($SESSION/return.request: the volume keys, the guest, adb), or the
         # guest never said it is up ($SESSION/ready) within ONEIOS_RETURN_MAX
-        # seconds of its start (600; 0 = no limit).
+        # seconds of its start (3600; 0 = no limit).
         echo $$ > "$CTL/watcher.pid"
         out_of_the_way
-        MAX="${ONEIOS_RETURN_MAX:-600}"
-        case "$MAX" in ''|*[!0-9]*) MAX=600 ;; esac
+        MAX="${ONEIOS_RETURN_MAX:-3600}"
+        case "$MAX" in ''|*[!0-9]*) MAX=3600 ;; esac
         awake() { echo oneios_session 2>/dev/null > "$T/sys/power/wake_lock"; }
         SCREEN=""
         go() {
@@ -2036,5 +2036,5 @@ else
 fi
 
 echo "=== [5/5] $(date +%T) Session running ==="
-echo "Auto-return to One UI: when xnuhost ends, on $SESSION/return.request, or without $SESSION/ready after ${ONEIOS_RETURN_MAX:-600}s"
+echo "Auto-return to One UI: when xnuhost ends, on $SESSION/return.request, or without $SESSION/ready after ${ONEIOS_RETURN_MAX:-3600}s"
 echo "=== ONEIOS SESSION LAUNCHED ==="

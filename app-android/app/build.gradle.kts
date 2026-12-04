@@ -627,6 +627,15 @@ android {
             val updateRepo: String = (findProperty("oneos.updateRepo") as String?)?.trim()?.takeIf { it.isNotEmpty() }
                 ?: (if (seriesId == "fold") "jinkun1998/OneOS" else "fahadalijaved/OneOS")
             buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
+            val localPropsFile = rootProject.file("local.properties")
+            val localToken = if (localPropsFile.isFile) {
+                localPropsFile.readLines()
+                    .firstOrNull { it.trimStart().startsWith("oneios.github.token=") }
+                    ?.substringAfter('=')?.trim().orEmpty()
+            } else ""
+            val githubToken = (localToken.ifEmpty { System.getenv("ONEIOS_GITHUB_TOKEN").orEmpty().trim() })
+                .replace("\\", "\\\\").replace("\"", "\\\"")
+            buildConfigField("String", "ONEIOS_GITHUB_TOKEN", "\"$githubToken\"")
             // One UI 9.5 on One UI 8 (above; on unless -Poneos.a17OnA16=false): read by OneOsApplication before anything else.
             buildConfigField("boolean", "A17_ON_A16", "$a17OnA16")
             // iOS 27 (OneiOS): its root script and its two session scripts, pinned the same way.
