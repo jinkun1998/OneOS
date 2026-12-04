@@ -126,11 +126,10 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         if (state.busy || StageCheck.state.busy || LaunchJob.state.busy || LogJob.state.busy) return
         val app = ctx.applicationContext
         cancelled = false
-        Rate.reset()
+        meter.reset()
         // The "Download the system" row shows from the first moment of a run that downloads the image.
         val fetching = SessionPrefs.source(app) == SessionPrefs.Source.DOWNLOAD && SessionPrefs.picked(app)?.let { ImageFetcher.isDownloaded(app, it.uri) } == true
         update(State(Phase.RUNNING, Step.CHECK, detail = "Checking root…", fetching = fetching))
-        lastBytesUpdateMs = 0L
         PrepareService.start(app)
         executor.execute {
             try {

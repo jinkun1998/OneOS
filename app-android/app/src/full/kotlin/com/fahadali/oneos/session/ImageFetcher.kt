@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.SystemClock
-import com.fahadali.oneos.core.model.ByteMeter
+import com.fahadali.oneos.core.model.DownloadByteMeter
 import com.fahadali.oneos.core.model.DownloadMath
 import com.fahadali.oneos.core.model.DownloadSources
 import com.fahadali.oneos.core.model.Hashes
@@ -131,7 +131,7 @@ object ImageFetcher {
         app: Context, image: ImageRef, part: File, order: List<String>,
         cancelled: () -> Boolean, connections: MutableSet<HttpURLConnection>, progress: (Progress) -> Unit,
     ) {
-        val meter = ByteMeter()
+        val meter = DownloadByteMeter()
         var lastPush = 0L
         var last: Exception? = null
         for ((index, source) in order.withIndex()) {

@@ -6,7 +6,7 @@ import java.util.Locale
  * A moving-average speed meter for a download (0.5.57). [add] takes the bytes done at a time; [speed] is the
  * average over the last [windowMs] of samples, so one slow second does not swing the time left.
  */
-class ByteMeter(private val windowMs: Long = 5_000) {
+class DownloadByteMeter(private val windowMs: Long = 5_000) {
     private val times = ArrayDeque<Long>()
     private val bytes = ArrayDeque<Long>()
 

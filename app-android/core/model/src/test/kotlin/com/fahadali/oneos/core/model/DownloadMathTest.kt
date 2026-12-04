@@ -7,7 +7,7 @@ import org.junit.Test
 
 class DownloadMathTest {
     @Test fun speedIsAveragedOverTheWindow() {
-        val m = ByteMeter(5_000)
+        val m = DownloadByteMeter(5_000)
         m.add(0, 0)
         m.add(1_000, 10_000_000)
         m.add(2_000, 30_000_000)
@@ -18,14 +18,14 @@ class DownloadMathTest {
     }
 
     @Test fun etaFollowsSpeed() {
-        val m = ByteMeter()
+        val m = DownloadByteMeter()
         assertNull(m.etaSeconds(1000, 0))
         m.add(0, 0); m.add(1_000, 1_000)
         assertEquals(9L, m.etaSeconds(10_000, 1_000))
     }
 
     @Test fun restartFromZeroResetsMeter() {
-        val m = ByteMeter()
+        val m = DownloadByteMeter()
         m.add(0, 0); m.add(1_000, 5_000)
         m.add(2_000, 0)
         assertEquals(0.0, m.speed(), 0.0)
