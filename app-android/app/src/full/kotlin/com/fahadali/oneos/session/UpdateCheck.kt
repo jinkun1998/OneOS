@@ -3,7 +3,6 @@ package com.fahadali.oneos.session
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.core.model.OneiosAppRelease
 import com.fahadali.oneos.core.model.OneiosAppReleases
 import com.fahadali.oneos.core.model.OneiosReleases
@@ -97,11 +96,6 @@ object UpdateCheck {
             c.instanceFollowRedirects = true
             c.setRequestProperty("Accept", "application/vnd.github+json")
             c.setRequestProperty("User-Agent", "OneOS")
-            if (BuildConfig.ONEIOS_GITHUB_TOKEN.isNotEmpty() &&
-                url.startsWith("https://api.github.com/repos/${OneiosReleases.FOLD4_REPO}/")
-            ) {
-                c.setRequestProperty("Authorization", "Bearer ${BuildConfig.ONEIOS_GITHUB_TOKEN}")
-            }
             if (c.responseCode != HttpURLConnection.HTTP_OK) throw IOException("GitHub answered HTTP ${c.responseCode}")
             return c.inputStream.use { it.readNBytes(max) }.toString(Charsets.UTF_8)
         } finally {

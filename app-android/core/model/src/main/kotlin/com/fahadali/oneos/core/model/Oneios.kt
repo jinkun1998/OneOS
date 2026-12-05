@@ -689,8 +689,6 @@ data class OneiosRelease(
     val assetUrl: String,
     val assetBytes: Long,
     val sha256Url: String,
-    val assetApiUrl: String? = null,
-    val sha256ApiUrl: String? = null,
 )
 
 /**
@@ -700,7 +698,7 @@ data class OneiosRelease(
  */
 object OneiosReleases {
     const val REPO = "akshaynexus/OneiOS"
-    const val FOLD4_REPO = "jinkun1998/OneiOS"
+    const val FOLD4_REPO = "jinkun1998/OneiOS-fold4"
     const val PAGE_URL = "https://github.com/$REPO/releases"
     const val LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
 
@@ -740,9 +738,7 @@ object OneiosReleases {
         if (!validTag(tag)) error("release tag '${tag.take(40)}'")
         val assets = (root["assets"] as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
         val downloadPrefix = "https://github.com/$repo/releases/download/"
-        val apiPrefix = "https://api.github.com/repos/$repo/releases/assets/"
         fun url(a: Map<*, *>): String? = (a["browser_download_url"] as? String)?.takeIf { it.startsWith(downloadPrefix) }
-        fun apiAssetUrl(a: Map<*, *>): String? = (a["url"] as? String)?.takeIf { it.startsWith(apiPrefix) }
         val candidates = assets.filter { a -> (a["name"] as? String)?.let(ASSET::matches) == true }
         if (candidates.isEmpty()) error("release $tag has no runtime package (oneios-runtime-<version>-arm64.tar.zst)")
         if (candidates.size > 1) error("release $tag has ${candidates.size} runtime packages")
@@ -753,7 +749,7 @@ object OneiosReleases {
         val assetUrl = url(a) ?: error("$name is not a file of $repo's releases")
         val sha = assets.firstOrNull { it["name"] == "$name.sha256" } ?: error("release $tag has no $name.sha256")
         val shaUrl = url(sha) ?: error("$name.sha256 is not a file of $repo's releases")
-        OneiosRelease(tag, ASSET.matchEntire(name)!!.groupValues[1], name, assetUrl, bytes, shaUrl, apiAssetUrl(a), apiAssetUrl(sha))
+        OneiosRelease(tag, ASSET.matchEntire(name)!!.groupValues[1], name, assetUrl, bytes, shaUrl)
     }
 
     /**

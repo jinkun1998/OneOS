@@ -516,9 +516,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         if (api.first != 200) throw Failed("GitHub answered ${api.first} for the release")
         val release = OneiosReleases.parse(api.second.toString(Charsets.UTF_8), repo).getOrElse { throw Failed(it.message ?: "no runtime in the release") }
         if (unless != null && release.version == unless) return release to null
-        val useToken = BuildConfig.ONEIOS_GITHUB_TOKEN.isNotEmpty() && repo == OneiosReleases.FOLD4_REPO
-        val shaUrl = if (useToken) (release.sha256ApiUrl ?: release.sha256Url) else release.sha256Url
-        val shaAnswer = http(shaUrl, accept = if (useToken) "application/octet-stream" else null)
+        val shaAnswer = http(release.sha256Url)
         if (shaAnswer.first != 200) throw Failed("${release.assetName}.sha256 could not be downloaded (${shaAnswer.first})")
         val sha = OneiosReleases.parseSha256(shaAnswer.second.toString(Charsets.UTF_8), release.assetName)
             ?: throw Failed("${release.assetName}.sha256 does not hold its SHA-256")
@@ -526,8 +524,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, release.assetName)
         return try {
-            val assetUrl = if (useToken) (release.assetApiUrl ?: release.assetUrl) else release.assetUrl
-            download(assetUrl, file, release.assetBytes, sha)
+            download(release.assetUrl, file, release.assetBytes, sha)
             meter.reset()
             val m = stage(app, OneiosKind.RUNTIME) { file.inputStream() }
             remember(app, m)
@@ -900,11 +897,6 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         c.instanceFollowRedirects = true
         c.setRequestProperty("User-Agent", "OneOS/${BuildConfig.VERSION_NAME}")
         if (accept != null) c.setRequestProperty("Accept", accept)
-        if (BuildConfig.ONEIOS_GITHUB_TOKEN.isNotEmpty() &&
-            url.startsWith("https://api.github.com/repos/${OneiosReleases.FOLD4_REPO}/")
-        ) {
-            c.setRequestProperty("Authorization", "Bearer ${BuildConfig.ONEIOS_GITHUB_TOKEN}")
-        }
         connection = c
         return c
     }

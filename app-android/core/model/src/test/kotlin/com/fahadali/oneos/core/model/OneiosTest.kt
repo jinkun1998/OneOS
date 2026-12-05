@@ -767,11 +767,11 @@ class OneiosTest {
         assertEquals("https://github.com/akshaynexus/OneiOS/releases/download/v0.1.0/$name.sha256", r.sha256Url)
         val fName = "oneios-runtime-0.1.56-fold4-arm64.tar.zst"
         val rf = OneiosReleases.parse(
-            release(fName to 2345L, "$fName.sha256" to 108L, tag = "v0.1.56-fold4", host = "https://github.com/jinkun1998/OneiOS"),
+            release(fName to 2345L, "$fName.sha256" to 108L, tag = "v0.1.56-fold4", host = "https://github.com/jinkun1998/OneiOS-fold4"),
             OneiosReleases.FOLD4_REPO,
         ).getOrThrow()
         assertEquals("0.1.56-fold4", rf.version)
-        assertEquals("https://github.com/jinkun1998/OneiOS/releases/download/v0.1.56-fold4/$fName", rf.assetUrl)
+        assertEquals("https://github.com/jinkun1998/OneiOS-fold4/releases/download/v0.1.56-fold4/$fName", rf.assetUrl)
     }
 
     @Test
@@ -795,8 +795,8 @@ class OneiosTest {
         assertEquals("https://api.github.com/repos/akshaynexus/OneiOS/releases/latest", OneiosReleases.apiUrl(null))
         assertEquals(OneiosReleases.LATEST_API, OneiosReleases.apiUrl("  "))
         assertEquals("https://api.github.com/repos/akshaynexus/OneiOS/releases/tags/v0.1.0", OneiosReleases.apiUrl("v0.1.0"))
-        assertEquals("https://api.github.com/repos/jinkun1998/OneiOS/releases/latest", OneiosReleases.apiUrl(null, OneiosReleases.FOLD4_REPO))
-        assertEquals("https://api.github.com/repos/jinkun1998/OneiOS/releases/tags/v0.1.56-fold4", OneiosReleases.apiUrl("v0.1.56-fold4", OneiosReleases.FOLD4_REPO))
+        assertEquals("https://api.github.com/repos/jinkun1998/OneiOS-fold4/releases/latest", OneiosReleases.apiUrl(null, OneiosReleases.FOLD4_REPO))
+        assertEquals("https://api.github.com/repos/jinkun1998/OneiOS-fold4/releases/tags/v0.1.56-fold4", OneiosReleases.apiUrl("v0.1.56-fold4", OneiosReleases.FOLD4_REPO))
         for (bad in listOf("../x", "a/b", "a b", "v1?x=1", "-v1")) {
             assertTrue(bad, runCatching { OneiosReleases.apiUrl(bad) }.isFailure)
         }
