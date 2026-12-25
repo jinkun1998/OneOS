@@ -188,11 +188,18 @@ object UpdateCheck {
     )
 
     private fun fetch(checkApp: Boolean): Fetched {
+        val repo = OneiosReleases.repoFor(
+            com.fahadali.oneos.core.model.Profiles.resolve(
+                android.os.Build.MODEL.orEmpty(),
+                android.os.Build.DEVICE.orEmpty(),
+                android.os.Build.SOC_MODEL.orEmpty(),
+            ).profile,
+        )
         val recent = runCatching {
-            OneiosAppReleases.recent(get(OneiosAppReleases.RECENT_API, 1 shl 20)).getOrThrow()
+            OneiosAppReleases.recent(get(OneiosAppReleases.recentApiUrl(repo), 1 shl 20), repo).getOrThrow()
         }.getOrElse { primaryErr ->
             runCatching {
-                OneiosAppReleases.latestFallback(get(OneiosReleases.LATEST_API, 256 * 1024)).getOrThrow()
+                OneiosAppReleases.latestFallback(get(OneiosReleases.apiUrl(null, repo), 256 * 1024), repo).getOrThrow()
             }.getOrElse { throw primaryErr }
         }
         val apk = runCatching {

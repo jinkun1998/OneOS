@@ -83,9 +83,11 @@ object OneiosSystem {
         Profiles.ID_FLIP5,
         Profiles.ID_FLIP6,
         Profiles.ID_FLIP7,
+        Profiles.ID_FOLD4,
         Profiles.ID_FOLD5,
         Profiles.ID_FOLD6,
         Profiles.ID_FOLD7,
+        Profiles.ID_FOLD8,
         Profiles.ID_A56,
         Profiles.ID_A55,
     )
@@ -202,7 +204,15 @@ object OneiosSystem {
      * S26 Ultra (where YMGPwcca/OneOS's Framework-takeover experiment it comes from ran). The same two rows of OneiOS's
      * host table allow `session-mode=takeover`; the switch asks xnuhost (`--host-info`) before it stops anything.
      */
-    val TAKEOVER_PROFILE_IDS: Set<String> = setOf(Profiles.ID_S_ULTRA_8650, Profiles.ID_S_ULTRA_8850)
+    val TAKEOVER_PROFILE_IDS: Set<String> = setOf(
+        Profiles.ID_S_ULTRA_8650,
+        Profiles.ID_S_ULTRA_8850,
+        Profiles.ID_FOLD4,
+        Profiles.ID_FOLD5,
+        Profiles.ID_FOLD6,
+        Profiles.ID_FOLD7,
+        Profiles.ID_FOLD8,
+    )
 
     /** The toggle's title and its warning, on the Switch sheet. */
     const val TAKEOVER_TITLE = "Android takeover (faster, experimental)"
@@ -838,9 +848,9 @@ data class OneiosRelease(
  */
 object OneiosReleases {
     const val REPO = "akshaynexus/OneiOS"
+    const val FOLD4_REPO = "jinkun1998/OneiOS-fold4"
     const val PAGE_URL = "https://github.com/$REPO/releases"
     const val LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
-    private const val DOWNLOAD_PREFIX = "https://github.com/$REPO/releases/download/"
 
     /** Larger than any runtime package (xnuhost, the stub, the host drivers' user side). */
     const val MAX_ASSET_BYTES = 512L * 1024 * 1024
@@ -851,12 +861,15 @@ object OneiosReleases {
 
     fun validTag(tag: String): Boolean = TAG.matches(tag) && !tag.contains("..")
 
+    /** Release repository for [profile]: Fold4 uses the public fork release repo while other phones use upstream [REPO]. */
+    fun repoFor(profile: PhoneProfile?): String = if (profile?.id == Profiles.ID_FOLD4) FOLD4_REPO else REPO
+
     /** The API address of the release to read: [tag]'s, or the latest when null or blank. */
-    fun apiUrl(tag: String?): String {
+    fun apiUrl(tag: String?, repo: String = REPO): String {
         val t = tag?.trim().orEmpty()
-        if (t.isEmpty()) return LATEST_API
+        if (t.isEmpty()) return "https://api.github.com/repos/$repo/releases/latest"
         require(validTag(t)) { "'$t' is not a release tag" }
-        return "https://api.github.com/repos/$REPO/releases/tags/$t"
+        return "https://api.github.com/repos/$repo/releases/tags/$t"
     }
 
     /** What to say when GitHub answers 404 for [tag] (null: the latest). */
@@ -867,18 +880,19 @@ object OneiosReleases {
 
     /**
      * The runtime package in GitHub's release JSON [text], or why there is none.
-     * Only assets of this repository's own releases are taken.
+     * Only assets of [repo]'s own releases are taken.
      */
-    fun parse(text: String): Result<OneiosRelease> = runCatching {
+    fun parse(text: String, repo: String = REPO): Result<OneiosRelease> = runCatching {
         val root = JsonRead.parse(text) as? Map<*, *> ?: error("the release answer is not a JSON object")
-        parse(root).getOrThrow()
+        parse(root, repo).getOrThrow()
     }
 
-    internal fun parse(root: Map<*, *>): Result<OneiosRelease> = runCatching {
+    internal fun parse(root: Map<*, *>, repo: String = REPO): Result<OneiosRelease> = runCatching {
         val tag = root["tag_name"] as? String ?: error("the release answer names no tag")
         if (!validTag(tag)) error("release tag '${tag.take(40)}'")
         val assets = (root["assets"] as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
-        fun url(a: Map<*, *>): String? = (a["browser_download_url"] as? String)?.takeIf { it.startsWith(DOWNLOAD_PREFIX) }
+        val downloadPrefix = "https://github.com/$repo/releases/download/"
+        fun url(a: Map<*, *>): String? = (a["browser_download_url"] as? String)?.takeIf { it.startsWith(downloadPrefix) }
         val candidates = assets.filter { a -> (a["name"] as? String)?.let(ASSET::matches) == true }
         if (candidates.isEmpty()) error("release $tag has no runtime package (oneios-runtime-<version>-arm64.tar.zst)")
         if (candidates.size > 1) error("release $tag has ${candidates.size} runtime packages")
@@ -886,9 +900,9 @@ object OneiosReleases {
         val name = a["name"] as String
         val bytes = a["size"] as? Long ?: error("$name has no size")
         if (bytes !in 1..MAX_ASSET_BYTES) error("$name is $bytes bytes")
-        val assetUrl = url(a) ?: error("$name is not a file of $REPO's releases")
+        val assetUrl = url(a) ?: error("$name is not a file of $repo's releases")
         val sha = assets.firstOrNull { it["name"] == "$name.sha256" } ?: error("release $tag has no $name.sha256")
-        val shaUrl = url(sha) ?: error("$name.sha256 is not a file of $REPO's releases")
+        val shaUrl = url(sha) ?: error("$name.sha256 is not a file of $repo's releases")
         OneiosRelease(tag, ASSET.matchEntire(name)!!.groupValues[1], name, assetUrl, bytes, shaUrl)
     }
 

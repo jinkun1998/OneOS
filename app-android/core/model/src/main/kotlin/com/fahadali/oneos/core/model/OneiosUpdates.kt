@@ -85,22 +85,24 @@ object OneiosAppReleases {
      * its notes name no versionCode (then nothing is offered: the code is what says newer). Only assets of OneiOS's
      * own releases are taken.
      */
-    fun parse(text: String): OneiosAppRelease? = runCatching {
+    fun parse(text: String, repo: String = OneiosReleases.REPO): OneiosAppRelease? = runCatching {
         val root = JsonRead.parse(text) as? Map<*, *> ?: return null
-        parse(root)
+        parse(root, repo)
     }.getOrNull()
 
-    private fun safeHtmlUrl(root: Map<*, *>, tag: String): String {
+    private fun safeHtmlUrl(root: Map<*, *>, tag: String, repo: String = OneiosReleases.REPO): String {
+        val prefix = "https://github.com/$repo/releases/tag/"
         val raw = (root["html_url"] as? String)?.trim()
-        return raw?.takeIf { it.startsWith(TAG_URL_PREFIX) && !it.contains("..") } ?: "$TAG_URL_PREFIX$tag"
+        return raw?.takeIf { it.startsWith(prefix) && !it.contains("..") } ?: "$prefix$tag"
     }
 
-    private fun parse(root: Map<*, *>): OneiosAppRelease? {
+    private fun parse(root: Map<*, *>, repo: String = OneiosReleases.REPO): OneiosAppRelease? {
         if (root["draft"] == true || root["prerelease"] == true) return null
         val tag = (root["tag_name"] as? String)?.takeIf { OneiosReleases.validTag(it) } ?: return null
         val assets = (root["assets"] as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
+        val downloadPrefix = "https://github.com/$repo/releases/download/"
         fun url(a: Map<*, *>): String? {
-            val expected = "$DOWNLOAD_PREFIX$tag/${a["name"]}"
+            val expected = "$downloadPrefix$tag/${a["name"]}"
             return (a["browser_download_url"] as? String)?.takeIf { it == expected }
         }
         val apks = assets.filter { a -> (a["name"] as? String)?.let(ASSET::matches) == true }
@@ -150,6 +152,9 @@ object OneiosAppReleases {
 
     const val RECENT_API = "https://api.github.com/repos/${OneiosReleases.REPO}/releases?per_page=20"
 
+    fun recentApiUrl(repo: String = OneiosReleases.REPO): String =
+        "https://api.github.com/repos/$repo/releases?per_page=20"
+
     data class Recent(
         val runtime: OneiosRelease?,
         val app: OneiosAppRelease?,
@@ -157,29 +162,29 @@ object OneiosAppReleases {
     )
 
     /** Runtime-only releases must not hide an app update; choose APK by Android versionCode, not runtime tag. */
-    fun recent(text: String): Result<Recent> = runCatching {
+    fun recent(text: String, repo: String = OneiosReleases.REPO): Result<Recent> = runCatching {
         val items = JsonRead.parse(text) as? List<*> ?: error("the releases answer is not a JSON array")
         val stable = items.mapNotNull { it as? Map<*, *> }
             .filter { it["draft"] != true && it["prerelease"] != true }
-        recentFromMaps(stable)
+        recentFromMaps(stable, repo)
     }
 
-    /** Fallback parser for `https://api.github.com/repos/akshaynexus/OneiOS/releases/latest` (single JSON object). */
-    fun latestFallback(text: String): Result<Recent> = runCatching {
+    /** Fallback parser for `https://api.github.com/repos/<repo>/releases/latest` (single JSON object). */
+    fun latestFallback(text: String, repo: String = OneiosReleases.REPO): Result<Recent> = runCatching {
         val root = JsonRead.parse(text) as? Map<*, *> ?: error("the latest release answer is not a JSON object")
         val stable = if (root["draft"] != true && root["prerelease"] != true) listOf(root) else emptyList()
-        recentFromMaps(stable)
+        recentFromMaps(stable, repo)
     }
 
-    private fun recentFromMaps(stable: List<Map<*, *>>): Recent {
-        val parsedApps = stable.map { it to parse(it) }
+    private fun recentFromMaps(stable: List<Map<*, *>>, repo: String = OneiosReleases.REPO): Recent {
+        val parsedApps = stable.map { it to parse(it, repo) }
         val bestApp = parsedApps.mapNotNull { it.second }.maxWithOrNull(
             compareBy<OneiosAppRelease> { it.versionCode }
                 .thenComparator { x, y -> compareVersions(x.versionName, y.versionName) },
         )
         val notes = parsedApps.mapNotNull { (map, app) -> parseReleaseNotes(map, app) }
         return Recent(
-            runtime = stable.firstNotNullOfOrNull { OneiosReleases.parse(it).getOrNull() },
+            runtime = stable.firstNotNullOfOrNull { OneiosReleases.parse(it, repo).getOrNull() },
             app = bestApp,
             releases = notes,
         )
