@@ -245,15 +245,13 @@ class OneiosActivity : EdgeToEdgeActivity() {
         if (st?.image != null) PrebootCards.row(state, getString(R.string.oneios_page_data), flow.dataLine ?: getString(R.string.environment_unknown))
         // Last session: how it came back; it opens the session logs (no step of their own).
         OneiosFlow.lastReturn(st)?.let { PrebootCards.row(state, getString(R.string.oneios_page_last), it.title + "\n" + it.line, chevron = true) { startActivity(OneiosLogsActivity.intent(this)) } }
-        // One-tap Share logs right on the main iOS page (bundles session logs, switch/return logs, iOS last-boot log and versions).
         val exporting = OneiosLogsJob.state.exporting
         if (exporting != null) {
             PrebootCards.row(state, exporting)
             PrebootCards.row(state, getString(R.string.oneios_logs_stop_share)) { OneiosLogsJob.stopShare() }
-        } else if (st?.staged == true) {
-            PrebootCards.row(state, getString(R.string.oneios_logs_share_bug), getString(R.string.oneios_logs_share_bug_line), chevron = true) {
-                OneiosLogsJob.shareBugReport(this, OneiosLogsActivity.header(this), OneiosLogsActivity.versions(this))
-            }
+        }
+        PrebootCards.row(state, getString(R.string.oneios_bug_report), getString(R.string.oneios_bug_report_line), chevron = true) {
+            startActivity(OneiosBugReportActivity.intent(this))
         }
 
         // Steps: the one checklist.
@@ -393,6 +391,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
         if (st?.runtime != null) item(M_SUMS, R.string.oneios_tool_sums, enabled = idle)
         item(M_CHECKS, R.string.oneios_checks)
         item(M_LOGS, R.string.oneios_logs)
+        item(M_BUG_REPORT, R.string.oneios_bug_report)
         if (st?.image != null && st.runtime != null) item(M_KERNEL_CHECK, R.string.oneios_kernel_check, enabled = idle)
         if (st?.imageKernel?.hasFallback == true) item(M_KERNEL_RESTORE, R.string.oneios_kernel_restore, enabled = idle)
         item(M_RUNTIME_OTHER, R.string.oneios_runtime_other, enabled = idle)
@@ -409,6 +408,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
             M_SUMS -> OneiosToolActivity.start(this, OneiosToolJob.Flow.SUMS)
             M_CHECKS -> startActivity(OneiosChecksActivity.intent(this))
             M_LOGS -> startActivity(OneiosLogsActivity.intent(this))
+            M_BUG_REPORT -> startActivity(OneiosBugReportActivity.intent(this))
             M_KERNEL_CHECK -> OneiosJob.checkKernel(this)
             M_KERNEL_RESTORE -> OneiosActions.confirmRestoreKernel(this)
             M_RUNTIME_OTHER -> OneiosActions.askRuntimeOther(this, picker)
@@ -432,6 +432,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
         private const val M_IMAGE_FILE = 9
         private const val M_KERNELCACHE = 10
         private const val M_REMOVE = 11
+        private const val M_BUG_REPORT = 12
 
         fun intent(ctx: android.content.Context): Intent = Intent(ctx, OneiosActivity::class.java)
     }

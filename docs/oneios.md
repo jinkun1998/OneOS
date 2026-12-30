@@ -104,10 +104,15 @@ or opened on a device yet.
    `OneiosSwitchActivity`): read-only iOS status checks no longer wait behind Android's read-only `StageCheck`;
    `oneios_switch.sh` emits `CHECKING: ...` at every preflight stage and `oneios_root.sh` streams them live as `@@STEP`
    lines with a live elapsed timer. Every safety check for the way back to One UI is unchanged.
-4. **One-tap Share logs & Copy GitHub issue text** (`OneiosBugReport`, `OneiosLogsJob`, `OneiosLogsActivity`,
-   `OneiosActivity`): one tap builds and shares a zip bundling `xnuhost.log`, switch/return/display/feeder logs,
-   best-effort iOS last-boot unified log (`oneios-tool serve ioslog-show`), `summary.txt`, and versions, plus a
-   one-tap "Copy GitHub issue text" button (versions + session summary; no personal data or Apple files).
+4. **In-app Bug Report & Export** (`OneiosBugReport`, `OneiosBugReportJob`, `OneiosBugReportActivity`,
+   `OneiosLogsJob`, `OneiosLogsActivity`, `OneiosActivity`): opens from the iOS 27 page, overflow menu, or Session logs
+   to create a redacted `.zip` bug report (`oneios-bug-report-YYYYMMDD-HHmmss.zip` under `files/logs/oneios-bug-report`)
+   bundling selectable `xnuhost.log` sessions, switch/return/display/feeder logs, update receipts, mutable
+   `config/xnuhost.conf`, `oneios-tool` session/CPU diagnostics, iOS's last-boot unified log (`ioslog`), hardware check
+   outputs, `summary.txt`, `issue.md`, `redaction.txt`, and user-picked extra attachments (with Apple firmware/image-file
+   refusal). Provides 1-tap Share `.zip`, Save `.zip` to device (`ACTION_CREATE_DOCUMENT`), Copy GitHub issue text, and
+   Open GitHub Issues (`jinkun1998/OneiOS-fold4` on Fold4, pre-filled title/body). Host unit-tested (`OneiosBugReportTest`);
+   APK assembled and verified with `checkFullDebugStagingApk` and `checkProbeDebugApk`.
 5. **Fix repeated kernel update loop** (OneiOS issue 86, `oneios_root.sh`, `OneiosActivity`): `do_finish_kernel` used
    basic-regex `grep -v '^kernel_build_id=\|^kernel_kc_sha256='`, which Android's toybox `grep` does not alternate on,
    leaving the old `kernel_build_id=` above the new one so `conf` (`head -n 1`) kept reporting the old kernel after

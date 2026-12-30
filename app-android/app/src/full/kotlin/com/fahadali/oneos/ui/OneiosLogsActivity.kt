@@ -7,15 +7,18 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.widget.NestedScrollView
 import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.R
+import com.fahadali.oneos.core.model.OneUiVersion
 import com.fahadali.oneos.core.model.OneiosBugReport
 import com.fahadali.oneos.core.model.OneiosLogFile
 import com.fahadali.oneos.core.model.OneiosLogs
+import com.fahadali.oneos.core.model.Profiles
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.session.OneiosJob
 import com.fahadali.oneos.session.OneiosLogsJob
@@ -92,6 +95,13 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
             PrebootCards.row(quick, getString(R.string.oneios_logs_stop_share)) { OneiosLogsJob.stopShare() }
         } else {
             val hasLogs = found?.files?.isNotEmpty() == true
+            PrebootCards.row(
+                quick,
+                getString(R.string.oneios_bug_report),
+                getString(R.string.oneios_bug_report_line),
+                chevron = true,
+                enabled = idle,
+            ) { startActivity(OneiosBugReportActivity.intent(this)) }
             PrebootCards.row(
                 quick,
                 getString(R.string.oneios_logs_share_bug),
@@ -182,6 +192,20 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
             val st = OneiosJob.state.status
             val build = st?.image?.build?.let { com.fahadali.oneos.core.model.OneiosImageChoice.kernelBuildOf(it) }
             val runtimeKernel = if (st != null && build != null) OneiosJob.stagedKernel(ctx, st, build)?.buildId ?: st.runtimeKernel?.buildId else st?.runtimeKernel?.buildId
+            val socModel = Build.SOC_MODEL.orEmpty().takeIf { it.isNotBlank() && it != Build.UNKNOWN }
+            val oneUiVersion = runCatching {
+                val get = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
+                OneUiVersion.parse(get.invoke(null, "ro.build.version.oneui") as? String)?.toString()
+            }.getOrNull()
+            val displayInfo = runCatching {
+                val dm = ctx.resources.displayMetrics
+                val bounds = runCatching { ctx.getSystemService(WindowManager::class.java)?.currentWindowMetrics?.bounds }.getOrNull()
+                val w = bounds?.width()?.takeIf { it > 0 } ?: dm.widthPixels
+                val h = bounds?.height()?.takeIf { it > 0 } ?: dm.heightPixels
+                if (w > 0 && h > 0) "${w}x$h (${dm.densityDpi} dpi)" else null
+            }.getOrNull()
+            val profile = Profiles.resolve(Build.MODEL.orEmpty(), Build.DEVICE.orEmpty(), socModel.orEmpty()).profile
+            val hostRepo = OneiosBugReport.issueRepoFor(profile, BuildConfig.SERIES)
             return OneiosBugReport.Versions(
                 appName = BuildConfig.VERSION_NAME,
                 appCode = BuildConfig.VERSION_CODE,
@@ -194,6 +218,10 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
                 imageBuild = st?.image?.build,
                 imageKernel = st?.imageKernel?.buildId,
                 runtimeKernel = runtimeKernel,
+                socModel = socModel,
+                oneUiVersion = oneUiVersion,
+                displayInfo = displayInfo,
+                hostRepo = hostRepo,
             )
         }
 

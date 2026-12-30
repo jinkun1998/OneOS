@@ -88,6 +88,12 @@
             android:label="@string/oneios_logs"
             android:windowSoftInputMode="adjustResize|stateHidden"
             android:parentActivityName=".ui.OneiosLogsActivity" />
+        <activity
+            android:name=".ui.OneiosBugReportActivity"
+            android:exported="false"
+            android:label="@string/oneios_bug_report"
+            android:windowSoftInputMode="adjustResize"
+            android:parentActivityName=".ui.OneiosActivity" />
         <!-- One flow of oneios-tool on the phone (Make iOS image, Check every file, the CPU, the logs). -->
         <activity
             android:name=".ui.OneiosToolActivity"
