@@ -1416,6 +1416,12 @@ An opt-in session mode, off by default: the vehicle for the speed of OneiOS's iO
   `takeover-swappiness=N` (0-200; `keep`, the default, changes nothing): One UI's `vm.swappiness` saved in
   `control/base/swappiness`, then N (`Android takeover: vm.swappiness OLD -> N for the session ...`). A word it does not
   take is logged and changes nothing (xnuhost's `--host-info --config` in the preflight refuses it first).
+- **Its cpuset isolation** (`takeover-cpus=`, opt-in): during a hosted or takeover session, the switch can narrow
+  Android's `top-app`, `foreground`, `background` and `system-background` cpusets to one CPU list while xnuhost stays
+  in the root cpuset with every CPU. This keeps Android's services off the CPUs left for the guest. The value comes
+  from the staged image's or mutable session's `xnuhost.conf`; empty, `keep` or `none` changes nothing. One UI's four
+  values are saved in `control/base/cpusets`; the return writes them back before One UI's framework starts, and a
+  failed write is the restart path.
 - **What is put back:** the touchscreen's grab ends with xnuhost's file (any exit, a SIGKILL). The return writes
   `control/cpu-cap.off`, kills the cap and waits up to 2 s for it, then writes One UI's clocks back as for every session
   (`return.log`: `Android takeover: its CPU cap ended at level N (...)`, then the `clocks:` lines), on every path that
@@ -1436,6 +1442,7 @@ An opt-in session mode, off by default: the vehicle for the speed of OneiOS's iO
   `--host-info`; a stop list it does not know), `theHostedSessionIsTheSessionAsBefore`,
   `theTakeoversStopsAreRecordedAndTheReturnStartsThemAgain`, `aStoppedServiceThatDoesNotComeBackIsTheFailsafe`,
   `theTakeoversStopListComesFromTheImagesConf` (`--takeover-stops`, the tests' way in),
+  `theTakeoverCpusetsAreNarrowedForTheSessionAndPutBackAtTheReturn` (`--takeover-cpus`),
   `theTakeoversMemoryStepsAndTheReturnPutsSwappinessBack` (`--takeover-memory`);
   `theStopLoopSleepsOnThePropertiesAndKeepsItsServicesStopped`, `theStopLoopLooksOnceASecondWithARuntimeFromBeforeThePropertyWait`
   (a stand-in for `xnuhost --prop-wait`); `OneiosTest.theAndroidTakeoverIsOfferedOnTheS24AndS26UltraOnly`. Not run

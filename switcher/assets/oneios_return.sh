@@ -193,6 +193,26 @@ swappiness_restore() {
     esac
     rm -f "$BASE/swappiness"
 }
+# Android's cpusets back to One UI's values (oneios_switch.sh takeover_cpus_apply saved them in
+# control/base/cpusets before the session narrowed them). A cpuset that cannot be written back would leave One UI
+# on a fraction of the phone, so this ends in the restart path instead.
+cpusets_restore() {
+    [ -f "$BASE/cpusets" ] || return 0
+    bad=""
+    while read -r name old; do
+        case "$name" in top-app|foreground|background|system-background) ;; *) bad="$bad $name"; continue ;; esac
+        case "$old" in ''|*[!0-9,-]*) bad="$bad $name"; continue ;; esac
+        if echo "$old" 2>/dev/null > "$T/dev/cpuset/$name/cpus" && [ "$(cat "$T/dev/cpuset/$name/cpus" 2>/dev/null)" = "$old" ]; then
+            say "cpuset $name back: $old"
+        else
+            bad="$bad $name"
+        fi
+    done < "$BASE/cpusets"
+    if [ -n "$bad" ]; then
+        failsafe "Android's cpusets could not be written back:$bad"
+    fi
+    rm -f "$BASE/cpusets"
+}
 base_prop() { sed -n "s/^\[$1\]: \[\(.*\)\]\$/\1/p" "$BASE/props" 2>/dev/null | head -n 1; }
 base_has() { grep -q "^\[$1\]: " "$BASE/props" 2>/dev/null; }
 # A non-persist prop back to its value at the switch, in memory only
@@ -448,6 +468,11 @@ fi
 if [ "$WHO" = --usb-rearm ]; then
     [ -n "$T" ] || { echo "oneios_return.sh --usb-rearm: for the tests only"; exit 2; }
     usb_rearm
+    exit 0
+fi
+if [ "$WHO" = --cpusets-restore ]; then
+    [ -n "$T" ] || { echo "oneios_return.sh --cpusets-restore: for the tests only"; exit 2; }
+    cpusets_restore
     exit 0
 fi
 
@@ -731,6 +756,7 @@ fi
 if [ "$TAKEOVER" = 1 ] && grep -q '/scaling_max_freq$' "$CTL/clocks.unwritten" 2>/dev/null; then
     failsafe "the Android takeover's CPU cap is still in force: $(grep '/scaling_max_freq$' "$CTL/clocks.unwritten" | tr '\n' ' ')could not be written back to One UI's value"
 fi
+cpusets_restore
 
 # The switch ended before it stopped One UI's zygote (it marks the stop):
 # One UI never went away, so there is nothing to check or start. Its helpers

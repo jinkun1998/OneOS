@@ -18,6 +18,7 @@
 #   oneios_switch.sh --usb-watch (internal) keeps adb on the USB gadget through the session
 #   oneios_switch.sh --cpu-cap  (internal) the Android takeover's CPU cap (session-mode=takeover only)
 #   oneios_switch.sh --takeover-stops (tests only) the Android takeover's stops against a fake phone
+#   oneios_switch.sh --takeover-cpus (tests only) the Android takeover's cpuset isolation against a fake phone
 #
 # The session mode (docs/oneios.md, "Android takeover"; OneiOS's oneos/interface.md 4a): session-mode=hosted, the
 # default, is the session below exactly as it was. session-mode=takeover (the app's toggle, or the image's
@@ -746,6 +747,47 @@ takeover_conf() { # <key>: its last value in the xnuhost.conf files, "" without 
     cat "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" "$STAGE/config/xnuhost.conf" 2>/dev/null |
         sed -n "s/^[[:space:]]*$1=//p" | tail -n 1 | tr -d ' \t\r'
 }
+# The session's cpuset isolation: takeover-cpus= in the xnuhost.conf files names the CPUs Android's top-app,
+# foreground, background and system-background cpusets may use while iOS runs. The guest's xnuhost runs in the root
+# cpuset, so this keeps Android work away from the CPUs left for the guest. Empty, keep or none changes nothing. The
+# saved values go to control/base/cpusets and the return writes them back before One UI's framework starts.
+takeover_cpus_apply() {
+    v=$(takeover_conf takeover-cpus)
+    case "${v:-keep}" in keep|none|'') return 0 ;; esac
+    if ! echo "$v" | awk -F, '
+        NF < 1 { exit 1 }
+        {
+            for (i = 1; i <= NF; i++) {
+                if ($i !~ /^[0-9]+(-[0-9]+)?$/) exit 1
+                if (index($i, "-")) {
+                    split($i, r, "-")
+                    if (r[1] + 0 > r[2] + 0) exit 1
+                }
+            }
+        }
+    '; then
+        echo "Android session: takeover-cpus='$v' is not CPU numbers or ranges: Android's cpusets left as they are"
+        return 0
+    fi
+    for n in top-app foreground background system-background; do
+        old=$(cat "$T/dev/cpuset/$n/cpus" 2>/dev/null)
+        case "$old" in ''|*[!0-9,-]*) continue ;; esac
+        grep "^$n " "$CTL/base/cpusets" >/dev/null 2>&1 || echo "$n $old" >> "$CTL/base/cpusets" || return 0
+    done
+    [ -s "$CTL/base/cpusets" ] || { echo "Android session: no Android cpuset to isolate: Android's cpusets left as they are"; return 0; }
+    for n in top-app foreground background system-background; do
+        [ -f "$CTL/base/cpusets" ] || break
+        grep "^$n " "$CTL/base/cpusets" >/dev/null 2>&1 || continue
+        if echo "$v" 2>/dev/null > "$T/dev/cpuset/$n/cpus"; then
+            echo "Android session: cpuset $n -> $v (control/base/cpusets; the return writes One UI's values back)"
+        else
+            echo "Android session: cpuset $n could not be written: Android's cpusets left as they are"
+            while read -r cn cold; do echo "$cold" > "$T/dev/cpuset/$cn/cpus" 2>/dev/null; done < "$CTL/base/cpusets"
+            rm -f "$CTL/base/cpusets"
+            return 0
+        fi
+    done
+}
 mem_mib() { # <meminfo key>: MiB, ? without it
     mm=$(awk -v k="$1:" '$1 == k { print int($2 / 1024); exit }' "$P/meminfo" 2>/dev/null)
     echo "${mm:-?}"
@@ -910,6 +952,13 @@ case "$MODE" in
         [ -n "$T" ] || { echo "$MODE: for the tests only"; exit 2; }
         mkdir -p "$CTL/base"
         usb_save
+        exit 0 ;;
+    --takeover-cpus)
+        # The tests' way in (against a fake phone): the cpuset isolation the session takes after One UI's framework
+        # is stopped. The real session calls the same function before xnuhost starts.
+        [ -n "$T" ] || { echo "$MODE: for the tests only"; exit 2; }
+        mkdir -p "$CTL/base"
+        takeover_cpus_apply
         exit 0 ;;
     --mode-check)
         # The tests' way in (against a fake phone): the session mode's choice and its preflight, with a stand-in
@@ -1958,6 +2007,10 @@ if [ "$SMODE" = takeover ]; then
     # Its memory steps (takeover_memory): the caches dropped, zram compacted, vm.swappiness if the image asks for it.
     takeover_memory
 fi
+# The session's cpuset isolation (takeover-cpus=): Android's work stays off the CPUs left for xnuhost, which runs
+# in the root cpuset. It applies to hosted sessions too, where One UI stays alive but is not the foreground workload.
+# The return writes One UI's cpusets back before its framework starts.
+takeover_cpus_apply
 "$BB" setsid /system/bin/sh "$SELF" --stop-loop "$X" </dev/null >/dev/null 2>&1 &
 echo $! > "$CTL/stop-loop.pid"
 # UsbDeviceManager went with system_server: from here the USB watcher keeps

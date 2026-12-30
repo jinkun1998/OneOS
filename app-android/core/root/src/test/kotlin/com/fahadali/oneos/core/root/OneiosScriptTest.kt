@@ -3155,6 +3155,48 @@ class OneiosScriptTest {
         assertTrue(back.text, back.text.contains("One UI restored in place"))
     }
 
+    /**
+     * takeover-cpus= keeps Android's remaining work off the guest's CPUs during the session. The switch saves One
+     * UI's cpusets, narrows all four Android cpusets, and the return writes every saved value back before One UI's
+     * framework starts. A malformed CPU list changes nothing.
+     */
+    @Test
+    fun theTakeoverCpusetsAreNarrowedForTheSessionAndPutBackAtTheReturn() = each { f ->
+        f.phone()
+        val old = mapOf("top-app" to "0-7", "foreground" to "0-6", "background" to "0-2", "system-background" to "0-2")
+        for ((name, value) in old) f.file("dev/cpuset/$name/cpus").apply { parentFile.mkdirs(); writeText("$value\n") }
+        val conf = File(f.stage, "config/xnuhost.conf").apply { parentFile.mkdirs() }
+        conf.writeText("takeover-cpus=3\n")
+
+        val narrowed = f.run("oneios_switch.sh", "--takeover-cpus")
+        assertEquals(narrowed.text, 0, narrowed.exit)
+        assertTrue(narrowed.text, narrowed.text.contains("Android session: cpuset top-app -> 3"))
+        for (name in old.keys) assertEquals("$name", "3", f.file("dev/cpuset/$name/cpus").readText().trim())
+        assertEquals(
+            listOf("top-app 0-7", "foreground 0-6", "background 0-2", "system-background 0-2"),
+            File(f.control, "base/cpusets").readLines(),
+        )
+
+        val narrowedAgain = f.run("oneios_switch.sh", "--takeover-cpus")
+        assertEquals(narrowedAgain.text, 0, narrowedAgain.exit)
+        assertEquals(
+            listOf("top-app 0-7", "foreground 0-6", "background 0-2", "system-background 0-2"),
+            File(f.control, "base/cpusets").readLines(),
+        )
+
+        val restored = f.run("oneios_return.sh", "--cpusets-restore")
+        assertEquals(restored.text, 0, restored.exit)
+        for ((name, value) in old) assertEquals("$name", value, f.file("dev/cpuset/$name/cpus").readText().trim())
+        assertFalse(File(f.control, "base/cpusets").exists())
+
+        conf.writeText("takeover-cpus=8-3\n")
+        val bad = f.run("oneios_switch.sh", "--takeover-cpus")
+        assertEquals(bad.text, 0, bad.exit)
+        assertTrue(bad.text, bad.text.contains("takeover-cpus='8-3' is not CPU numbers or ranges"))
+        assertEquals("top-app", "0-7", f.file("dev/cpuset/top-app/cpus").readText().trim())
+        assertFalse(File(f.control, "base/cpusets").exists())
+    }
+
     /** One UI's USB gadget, as its framework set it: adb on, the UDC bound, a cable to a computer. */
     private fun usbOfOneUi(f: Fake) {
         f.file("props").appendText(
